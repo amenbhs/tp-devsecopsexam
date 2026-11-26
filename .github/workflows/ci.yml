@@ -11,19 +11,18 @@ permissions:
   contents: read
   actions: read
   security-events: write
-  pull-requests: write
 
 jobs:
   security-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
@@ -37,7 +36,7 @@ jobs:
 
       - name: Upload Gitleaks report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: gitleaks-report
           path: gitleaks-report.json
@@ -46,6 +45,23 @@ jobs:
       - name: Build Java project with Maven
         working-directory: backend
         run: mvn -B clean package -DskipTests
+
+      - name: SonarCloud Analyze (Maven SCA qualité)
+        working-directory: backend
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "SONAR_TOKEN absent — scan Sonar ignoré"
+            exit 0
+          fi
+          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
+            -Dsonar.organization=amenbhs \
+            -Dsonar.projectKey=maboutique-backend \
+            -Dsonar.projectName="MaBoutique Backend" \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token="$SONAR_TOKEN"
 
       - name: Build Docker image
         working-directory: backend
@@ -94,42 +110,22 @@ jobs:
 
       - name: Upload Trivy report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: trivy-report
           path: trivy-results.sarif
           if-no-files-found: ignore
 
-      - name: Login to Docker Hub
-        continue-on-error: true
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push Docker image
-        continue-on-error: true
+      - name: Push Docker image (optionnel)
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          if [ -z "$DOCKERHUB_USERNAME" ]; then
-            echo "DOCKERHUB_USERNAME absent — push ignoré (OK pour le TP)"
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "Secrets Docker Hub absents — push ignoré (OK pour le TP)"
             exit 0
           fi
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           docker tag maboutique-backend:latest "$DOCKERHUB_USERNAME/maboutique-backend:latest"
           docker push "$DOCKERHUB_USERNAME/maboutique-backend:latest"
-
-      - name: SonarCloud Scan (SCA qualité code)
-        continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@v4
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          projectBaseDir: backend
-          args: >
-            -Dsonar.organization=amenbhs
-            -Dsonar.projectKey=maboutique-backend
-            -Dsonar.sources=src/main/java
-            -Dsonar.java.binaries=target/classes
-            -Dsonar.host.url=https://sonarcloud.io
+          docker logout
