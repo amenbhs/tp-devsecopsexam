@@ -48,20 +48,31 @@ jobs:
 
       - name: SonarCloud Analyze (Maven SCA qualité)
         working-directory: backend
+        continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_ORGANIZATION: ${{ secrets.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
           SONAR_HOST_URL: https://sonarcloud.io
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
             echo "SONAR_TOKEN absent — scan Sonar ignoré"
             exit 0
           fi
+          ORG="${SONAR_ORGANIZATION:-amenbhs}"
+          KEY="${SONAR_PROJECT_KEY:-maboutique-backend}"
+          echo "Sonar org=$ORG project=$KEY"
           mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
-            -Dsonar.organization=amenbhs \
-            -Dsonar.projectKey=maboutique-backend \
+            -Dsonar.organization="$ORG" \
+            -Dsonar.projectKey="$KEY" \
             -Dsonar.projectName="MaBoutique Backend" \
             -Dsonar.host.url=https://sonarcloud.io \
-            -Dsonar.token="$SONAR_TOKEN"
+            -Dsonar.token="$SONAR_TOKEN" \
+          || {
+            echo "::warning::SonarCloud a échoué (souvent: aucune organisation créée)."
+            echo "Crée une org Free sur https://sonarcloud.io puis mets SONAR_ORGANIZATION = la clé org."
+            exit 0
+          }
 
       - name: Build Docker image
         working-directory: backend
