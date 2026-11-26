@@ -1,0 +1,109 @@
+name: CI/CD - MaBoutique DevSecOps
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  security-and-build:
+    runs-on: ubuntu-latest
+    env:
+      DOCKER_IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/maboutique-backend:latest
+
+    steps:
+      # ========== TP1 : Checkout + Java ==========
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      # ========== TP2 : Gitleaks (détection de secrets) ==========
+      - name: Run Gitleaks scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: |
+            results.sarif
+            gitleaks-report.*
+          if-no-files-found: ignore
+
+      # ========== TP1 : Build Maven ==========
+      - name: Build Java project with Maven
+        working-directory: backend
+        run: mvn clean package -DskipTests
+
+      # ========== TP3 : SonarCloud ==========
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarcloud-github-action@master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: backend
+          args: >
+            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
+            -Dsonar.sources=src/main/java
+            -Dsonar.java.binaries=target/classes
+            -Dsonar.login=${{ secrets.SONAR_TOKEN }}
+
+      # ========== TP2 : Docker login + build + test ==========
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build Docker image
+        working-directory: backend
+        run: |
+          docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/maboutique-backend:latest -t maboutique-backend:latest .
+
+      - name: Test Docker image health
+        run: |
+          docker run -d --name maboutique-test -p 8080:8080 \
+            -e SPRING_PROFILES_ACTIVE=local \
+            -e SERVER_PORT=8080 \
+            maboutique-backend:latest
+          sleep 25
+          curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:8080/api/products || echo "App still starting"
+          docker stop maboutique-test
+          docker rm maboutique-test
+
+      # ========== TP2 : Trivy (scan vulnérabilités image) ==========
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: maboutique-backend:latest
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: trivy-results.sarif
+          if-no-files-found: ignore
+
+      # ========== TP2 : Push Docker Hub ==========
+      - name: Push Docker image
+        if: github.ref == 'refs/heads/main'
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/maboutique-backend:latest

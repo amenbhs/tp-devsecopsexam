@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Scrape des métriques Spring Boot Actuator
+  - job_name: "maboutique-backend"
+    metrics_path: /actuator/prometheus
+    scrape_interval: 10s
+    static_configs:
+      # host.docker.internal = machine hôte depuis Docker Desktop (Windows/Mac)
+      - targets: ["host.docker.internal:8083"]
+        labels:
+          application: ecommerce-api
+          env: local
