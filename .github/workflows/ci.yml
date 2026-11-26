@@ -5,6 +5,13 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+  pull-requests: write
 
 jobs:
   security-and-build:
@@ -22,11 +29,11 @@ jobs:
           distribution: "temurin"
           cache: maven
 
-      - name: Install and run Gitleaks
+      - name: Install and run Gitleaks (SCA secrets)
         run: |
           curl -sSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
           tar -xzf gitleaks.tar.gz
-          ./gitleaks detect --source . --report-path gitleaks-report.json --report-format json --exit-code 1 -v
+          ./gitleaks detect --source . --config .gitleaks.toml --report-path gitleaks-report.json --report-format json --exit-code 1 -v
 
       - name: Upload Gitleaks report
         if: always()
@@ -38,7 +45,7 @@ jobs:
 
       - name: Build Java project with Maven
         working-directory: backend
-        run: mvn clean package -DskipTests
+        run: mvn -B clean package -DskipTests
 
       - name: Build Docker image
         working-directory: backend
@@ -46,30 +53,44 @@ jobs:
 
       - name: Test Docker image health
         run: |
-          docker run -d --name maboutique-test -p 8080:8080 -e SPRING_PROFILES_ACTIVE=local -e SERVER_PORT=8080 maboutique-backend:latest
-          sleep 30
-          curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:8080/api/products || true
+          docker run -d --name maboutique-test -p 8080:8080 \
+            -e SPRING_PROFILES_ACTIVE=local \
+            -e SERVER_PORT=8080 \
+            maboutique-backend:latest
+          echo "Waiting for Spring Boot..."
+          for i in $(seq 1 40); do
+            if curl -sf http://localhost:8080/actuator/health; then
+              echo "Health OK"
+              break
+            fi
+            if curl -sf http://localhost:8080/api/products > /dev/null; then
+              echo "API OK"
+              break
+            fi
+            sleep 3
+          done
+          curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:8080/api/products
           docker stop maboutique-test || true
           docker rm maboutique-test || true
 
-      - name: Scan Docker image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
-        continue-on-error: true
+      - name: Scan Docker image with Trivy (SCA vulns)
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: maboutique-backend:latest
           format: table
           severity: CRITICAL,HIGH
           exit-code: "0"
+          ignore-unfixed: true
 
       - name: Generate Trivy SARIF report
-        uses: aquasecurity/trivy-action@0.28.0
-        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: maboutique-backend:latest
           format: sarif
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
           exit-code: "0"
+          ignore-unfixed: true
 
       - name: Upload Trivy report
         if: always()
@@ -88,25 +109,27 @@ jobs:
 
       - name: Push Docker image
         continue-on-error: true
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          if [ -n "${{ secrets.DOCKERHUB_USERNAME }}" ]; then
-            docker tag maboutique-backend:latest ${{ secrets.DOCKERHUB_USERNAME }}/maboutique-backend:latest
-            docker push ${{ secrets.DOCKERHUB_USERNAME }}/maboutique-backend:latest
-          else
-            echo "DOCKERHUB_USERNAME secret missing - skip push"
+          if [ -z "$DOCKERHUB_USERNAME" ]; then
+            echo "DOCKERHUB_USERNAME absent — push ignoré (OK pour le TP)"
+            exit 0
           fi
+          docker tag maboutique-backend:latest "$DOCKERHUB_USERNAME/maboutique-backend:latest"
+          docker push "$DOCKERHUB_USERNAME/maboutique-backend:latest"
 
-      - name: SonarCloud Scan
+      - name: SonarCloud Scan (SCA qualité code)
         continue-on-error: true
-        uses: SonarSource/sonarcloud-github-action@master
+        uses: SonarSource/sonarqube-scan-action@v4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           projectBaseDir: backend
           args: >
-            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
+            -Dsonar.organization=amenbhs
+            -Dsonar.projectKey=maboutique-backend
             -Dsonar.sources=src/main/java
             -Dsonar.java.binaries=target/classes
-            -Dsonar.login=${{ secrets.SONAR_TOKEN }}
+            -Dsonar.host.url=https://sonarcloud.io

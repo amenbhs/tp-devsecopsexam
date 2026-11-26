@@ -7,3 +7,10 @@ frontend/dist/
 *.log
 *.sarif
 trivy-results.*
+SET_SECRETS.ps1
+job.json
+job2.json
+runs.json
+*.token
+
+APPLY_SONAR_SECRET.ps1

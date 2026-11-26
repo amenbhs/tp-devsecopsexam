@@ -1,0 +1,24 @@
+﻿<!DOCTYPE html><html><head><meta charset=utf-8><title>Gitleaks TP2</title>
+<style>body{font-family:Segoe UI,sans-serif;background:#0d1117;color:#c9d1d9;padding:28px;max-width:900px;margin:auto}h1{color:#f85149}.ok{color:#3fb950}.box{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;margin:12px 0}code{color:#79c0ff}</style></head><body>
+<h1>TP2 — Détection de secret (Gitleaks)</h1>
+<div class=box>
+<p><b>1. Injection</b> — fichier <code>SecretDemo.java</code> avec faux token <code>ghp_…</code></p>
+<p>Commit: <code>test: inject fake secret for Gitleaks TP2</code> (<code>1d0064d</code>)</p>
+<p>Run Actions: <code>45840457575</code> — <span style=color:#f85149>FAILED</span> (attendu)</p>
+</div>
+<div class=box>
+<p><b>2. Correction</b> — fichier supprimé</p>
+<p>Commit: <code>fix: remove fake secret after Gitleaks TP2 demo</code> (<code>abaf833</code>)</p>
+<p class=ok>Secret retiré du dépôt — pipeline sécurisé rétabli</p>
+</div>
+<div class=box>
+<p><b>3. Outils CI</b></p>
+<ul>
+<li>Gitleaks (scan secrets)</li>
+<li>Maven (build)</li>
+<li>Docker build</li>
+<li>Trivy (vulnérabilités image)</li>
+<li>SonarCloud (qualité code — secret token)</li>
+</ul>
+</div>
+</body></html>

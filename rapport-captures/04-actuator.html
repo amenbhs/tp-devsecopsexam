@@ -1,0 +1,41 @@
+﻿<!DOCTYPE html><html><head><meta charset=utf-8><title>Actuator Prometheus</title>
+<style>body{font-family:Consolas,monospace;background:#0d1117;color:#c9d1d9;padding:24px}h1{color:#58a6ff}pre{background:#161b22;padding:16px;border:1px solid #30363d;border-radius:8px;white-space:pre-wrap}</style></head><body>
+<h1>TP4 — Spring Boot Actuator</h1>
+<h2>/actuator/health</h2><pre>{"status":"UP"}</pre>
+<h2>/actuator/prometheus (extrait)</h2><pre># HELP jvm_gc_max_data_size_bytes Max size of long-lived heap memory pool
+# TYPE jvm_gc_max_data_size_bytes gauge
+jvm_gc_max_data_size_bytes{application="ecommerce-api",} 4.127195136E9
+# HELP spring_security_filterchains_context_async_before_total  
+# TYPE spring_security_filterchains_context_async_before_total counter
+spring_security_filterchains_context_async_before_total{application="ecommerce-api",security_security_reached_filter_section="before",spring_security_filterchain_position="0",spring_security_filterchain_size="0",spring_security_reached_filter_name="none",} 32.0
+# HELP spring_security_filterchains_access_exceptions_before_total  
+# TYPE spring_security_filterchains_access_exceptions_before_total counter
+spring_security_filterchains_access_exceptions_before_total{application="ecommerce-api",security_security_reached_filter_section="before",spring_security_filterchain_position="0",spring_security_filterchain_size="0",spring_security_reached_filter_name="none",} 32.0
+# HELP spring_security_filterchains_authentication_anonymous_after_total  
+# TYPE spring_security_filterchains_authentication_anonymous_after_total counter
+spring_security_filterchains_authentication_anonymous_after_total{application="ecommerce-api",security_security_reached_filter_section="after",spring_security_filterchain_position="0",spring_security_filterchain_size="0",spring_security_reached_filter_name="none",} 31.0
+# HELP spring_security_filterchains_logout_after_total  
+# TYPE spring_security_filterchains_logout_after_total counter
+spring_security_filterchains_logout_after_total{application="ecommerce-api",security_security_reached_filter_section="after",spring_security_filterchain_position="0",spring_security_filterchain_size="0",spring_security_reached_filter_name="none",} 31.0
+# HELP spring_security_http_secured_requests_seconds  
+# TYPE spring_security_http_secured_requests_seconds summary
+spring_security_http_secured_requests_seconds_count{application="ecommerce-api",error="none",} 27.0
+spring_security_http_secured_requests_seconds_sum{application="ecommerce-api",error="none",} 2.0796368
+# HELP spring_security_http_secured_requests_seconds_max  
+# TYPE spring_security_http_secured_requests_seconds_max gauge
+spring_security_http_secured_requests_seconds_max{application="ecommerce-api",error="none",} 0.670746
+# HELP jvm_threads_started_threads_total The total number of application threads started in the JVM
+# TYPE jvm_threads_started_threads_total counter
+jvm_threads_started_threads_total{application="ecommerce-api",} 29.0
+# HELP jvm_info JVM version info
+# TYPE jvm_info gauge
+jvm_info{application="ecommerce-api",runtime="Java(TM) SE Runtime Environment",vendor="Oracle Corporation",version="21.0.11+9-LTS-211",} 1.0
+# HELP process_start_time_seconds Start time of the process since unix epoch.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds{application="ecommerce-api",} 1.795704684028E9
+# HELP tomcat_sessions_expired_sessions_total  
+# TYPE tomcat_sessions_expired_sessions_total counter
+tomcat_sessions_expired_sessions_total{application="ecommerce-api",} 0.0
+# HELP spring_security_filterchains_authentication_anonymous_before_total  </pre>
+<p>URL: http://localhost:8083/actuator/prometheus — scrape Prometheus: host.docker.internal:8083</p>
+</body></html>

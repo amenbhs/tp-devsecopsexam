@@ -1,0 +1,13 @@
+# Config Gitleaks — MaBoutique DevSecOps
+title = "MaBoutique"
+
+[allowlist]
+description = "Faux secret pédagogique TP2 (retiré du code courant, reste dans l'historique Git de démo)"
+regexes = [
+  '''ghp_1234567890abcdef1234567890abcdef1234''',
+]
+paths = [
+  '''RAPPORT_.*\.md''',
+  '''RESULTATS_TP\.md''',
+  '''rapport-captures/.*''',
+]

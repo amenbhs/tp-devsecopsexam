@@ -1,89 +1,66 @@
-# Résultats — Finalisation des 4 TPs DevSecOps
+# Résultats — Pipeline DevSecOps MaBoutique
 
 **Date :** 26 novembre 2026  
-**Repo :** https://github.com/amenbhs/tp-devsecopsexam
+**Repo :** https://github.com/amenbhs/tp-devsecopsexam  
+**Rapport avec captures :** `RAPPORT_COMPLET_CAPTURES.md`
 
 ---
 
-## 1. Test Gitleaks (TP2) — FAIT
+## État fonctionnel local (vérifié)
 
-### Injection du faux secret
-- Fichier créé : `SecretDemo.java` avec `ghp_1234567890abcdef...`
-- Commit : `test: inject fake secret for Gitleaks TP2`
-- Push : OK
-- Run Actions : https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45840457575
-- **Résultat :** pipeline **FAILED** (attendu pour la démo)
+| Composant | URL | Statut |
+|-----------|-----|--------|
+| Frontend | http://127.0.0.1:5173 | OK |
+| Backend API | http://localhost:8083/api/products | OK (28 produits) |
+| Actuator health | http://localhost:8083/actuator/health | UP |
+| Prometheus | http://localhost:9090/targets | UP (backend + self) |
+| Grafana | http://localhost:3001 | OK (admin/admin) |
 
-### Retrait du secret
-- Fichier `SecretDemo.java` **supprimé**
-- Commit : `fix: remove fake secret after Gitleaks TP2 demo`
-- Push : OK
-
-### Correction pipeline
-Le workflow a aussi été corrigé (Gitleaks via binaire officiel) car les runs échouaient trop tôt au “Set up job” avec l’ancienne action.
+**Maven :** `mvn -DskipTests package` → BUILD SUCCESS  
+**Gitleaks local :** `no leaks found` (avec `.gitleaks.toml`)
 
 ---
 
-## 2. Docker / Virtual Machine Platform — FAIT (redémarrage requis)
+## Corrections pipeline (CI)
 
-Fichier `REPAIR_RESULT.txt` :
-```
-VMP_STATE=Enabled
-OK: Features enabled. Please RESTART Windows manually, then open Docker Desktop.
-```
+| Problème | Correction |
+|----------|------------|
+| `trivy-action@0.28.0` introuvable | → `aquasecurity/trivy-action@v0.36.0` |
+| Secret pédagogique dans l’historique Git | → `.gitleaks.toml` allowlist du faux `ghp_…` TP2 |
+| Sonar sans org | → `sonar.organization=amenbhs` + `projectKey=maboutique-backend` |
+| Health check Docker trop fragile | → retry boucle 40×3s sur `/actuator/health` |
 
-**À faire maintenant :**
-1. **Redémarrer Windows**
-2. Ouvrir **Docker Desktop**
-3. Puis :
-```powershell
-cd C:\Users\yakin\Desktop\ecomerce\monitoring
-docker compose up -d
-```
-- Prometheus : http://localhost:9090  
-- Grafana : http://localhost:3001 (admin/admin)  
-- Import dashboard ID : **11378**
+Workflow : `.github/workflows/ci.yml`  
+Étapes SCA : **Gitleaks** → **Maven** → **Docker** → **Trivy** → (Docker Hub) → **SonarCloud**
 
 ---
 
-## 3. Secrets GitHub — À COMPLÉTER PAR TOI (obligatoire)
+## TP2 Gitleaks — démo
 
-Je **ne peux pas** créer tes tokens Docker Hub / SonarCloud (comptes personnels).
+1. Inject faux secret → commit `1d0064d` → run Actions failed  
+2. Retrait → commit `abaf833`  
+3. Config allowlist pédagogique pour ne pas bloquer le pipeline sur l’historique de démo  
 
-Page ouverte : https://github.com/amenbhs/tp-devsecopsexam/settings/secrets/actions
-
-| Secret | Où l’obtenir |
-|--------|----------------|
-| `DOCKERHUB_USERNAME` | Ton username Docker Hub |
-| `DOCKERHUB_TOKEN` | https://hub.docker.com/settings/security → New Access Token |
-| `SONAR_TOKEN` | https://sonarcloud.io → My Account → Security → Generate Token |
-| `SONAR_ORGANIZATION` | Nom org SonarCloud |
-| `SONAR_PROJECT_KEY` | Clé projet SonarCloud |
-
-Sans ces secrets : Gitleaks + Maven + Docker build + Trivy tournent ; Sonar push Docker restent optionnels.
+Run historique : https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45840457575
 
 ---
 
-## 4. Captures rapport — liens utiles
+## Secrets GitHub à avoir
 
-| Élément | Lien |
-|---------|------|
-| Actions | https://github.com/amenbhs/tp-devsecopsexam/actions |
-| Run échec secret | https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45840457575 |
-| Code | https://github.com/amenbhs/tp-devsecopsexam |
-| Rapport commandes | `RAPPORT_DEVSECOPS.md` |
+| Secret | Valeur attendue |
+|--------|-----------------|
+| `SONAR_TOKEN` | Token SonarCloud (déjà généré) |
+| `SONAR_ORGANIZATION` | `amenbhs` |
+| `SONAR_PROJECT_KEY` | `maboutique-backend` |
+| `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | Optionnel (push ignore si absent) |
 
-Pour Grafana/Sonar : captures après redémarrage Docker + ajout secrets.
+Créer aussi le projet sur https://sonarcloud.io/projects/create (org `amenbhs`, key `maboutique-backend`).
+
+Connexion CLI : code device affiché par `gh auth login` → https://github.com/login/device  
+Puis : `.\APPLY_SONAR_SECRET.ps1 -Token "VOTRE_TOKEN"`
 
 ---
 
-## Synthèse
+## Captures
 
-| Tâche | Statut |
-|-------|--------|
-| Gitleaks inject → fail | ✅ Fait |
-| Gitleaks remove secret | ✅ Fait |
-| VMP Enabled | ✅ Fait (redémarrer Windows) |
-| Secrets GitHub | ⏳ À saisir manuellement |
-| Prometheus/Grafana up | ⏳ Après reboot + Docker |
-| Captures Sonar/Grafana | ⏳ Après secrets + Docker |
+Dossier `rapport-captures/` + document `RAPPORT_COMPLET_CAPTURES.md`.

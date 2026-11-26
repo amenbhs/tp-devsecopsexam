@@ -1,0 +1,24 @@
+﻿<!DOCTYPE html><html><head><meta charset=utf-8><title>Architecture</title>
+<style>
+body{font-family:Segoe UI,sans-serif;background:#0b1220;color:#e2e8f0;padding:32px}
+h1{color:#38bdf8} .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.card{background:#111827;border:1px solid #334155;border-radius:12px;padding:16px}
+.ok{color:#4ade80}.warn{color:#fbbf24}.bad{color:#f87171}
+table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #334155;padding:8px;text-align:left}
+</style></head><body>
+<h1>MaBoutique — Résultats globaux DevSecOps (0 → fini)</h1>
+<div class=grid>
+<div class=card><b>Frontend</b><br>React + Vite<br><span class=ok>OK :5173</span></div>
+<div class=card><b>Backend</b><br>Spring Boot 3 / JWT<br><span class=ok>OK :8083</span></div>
+<div class=card><b>Prometheus</b><br>Scraping Actuator<br><span class=ok>OK :9090 (UP)</span></div>
+<div class=card><b>Grafana</b><br>Dashboards<br><span class=ok>OK :3001</span></div>
+</div>
+<table>
+<tr><th>TP</th><th>Résultat</th><th>Preuve</th></tr>
+<tr><td>TP1 Git/Maven/Docker/CI</td><td class=ok>FAIT (repo + build + workflow)</td><td>GitHub + Maven + ci.yml</td></tr>
+<tr><td>TP2 Gitleaks/Trivy</td><td class=warn>FAIT (demo inject/retrait) — runs Actions encore en échec (Trivy action version / droits)</td><td>Actions #2</td></tr>
+<tr><td>TP3 SonarCloud</td><td class=warn>Config prête — token généré, secret GitHub à poser</td><td>sonar-project.properties</td></tr>
+<tr><td>TP4 Monitoring</td><td class=ok>FAIT — targets UP</td><td>Prometheus + Grafana</td></tr>
+</table>
+<p>Repo: https://github.com/amenbhs/tp-devsecopsexam — Date: 26/11/2026</p>
+</body></html>
