@@ -140,3 +140,4 @@ jobs:
           docker tag maboutique-backend:latest "$DOCKERHUB_USERNAME/maboutique-backend:latest"
           docker push "$DOCKERHUB_USERNAME/maboutique-backend:latest"
           docker logout
+
