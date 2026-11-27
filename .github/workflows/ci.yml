@@ -1,4 +1,4 @@
-proposer name: CI/CD - MaBoutique DevSecOps
+name: Pipeline DevSecOps MaBoutique
 
 on:
   push:
