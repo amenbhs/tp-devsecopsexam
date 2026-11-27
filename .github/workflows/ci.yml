@@ -74,6 +74,15 @@ jobs:
             exit 0
           }
 
+      # Nouvel outil DevSecOps : Hadolint (lint / bonnes pratiques Dockerfile)
+      - name: Lint Dockerfile with Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        continue-on-error: true
+        with:
+          dockerfile: backend/Dockerfile
+          format: tty
+          failure-threshold: warning
+
       - name: Build Docker image
         working-directory: backend
         run: docker build -t maboutique-backend:latest .
