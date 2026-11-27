@@ -46,6 +46,25 @@ jobs:
         working-directory: backend
         run: mvn -B clean package -DskipTests
 
+      # SAST Java (projet Spring Boot) : SpotBugs + FindSecBugs
+      - name: Run SpotBugs and generate reports
+        working-directory: backend
+        continue-on-error: true
+        run: |
+          mkdir -p ../reports/spotbugs
+          mvn -B com.github.spotbugs:spotbugs-maven-plugin:4.8.6.2:spotbugs
+          cp -f target/spotbugsXml.xml ../reports/spotbugs/spotbugs-report.xml 2>/dev/null || true
+          cp -f target/spotbugs.html ../reports/spotbugs/spotbugs-report.html 2>/dev/null || true
+          ls -la ../reports/spotbugs/ || true
+
+      - name: Upload SpotBugs reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: spotbugs-report
+          path: reports/spotbugs/
+          if-no-files-found: ignore
+
       - name: SonarCloud Analyze (Maven SCA qualité)
         working-directory: backend
         continue-on-error: true
