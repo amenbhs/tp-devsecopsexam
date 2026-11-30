@@ -1,0 +1,407 @@
+﻿<!DOCTYPE html><html lang=fr><head><meta charset=utf-8><title>Rapport chronologique</title>
+<style>
+@page{size:A4;margin:12mm}
+body{font-family:Consolas,Calibri,monospace;font-size:9.5pt;line-height:1.35;white-space:pre-wrap;color:#0f172a}
+h1{display:none}
+</style></head><body># Rapport chronologique complet — MaBoutique DevSecOps
+
+**De l’import / cr&#233;ation du projet jusqu’&#224; la fin**  
+**D&#233;p&#244;t :** https://github.com/amenbhs/tp-devsecopsexam  
+**Date :** 26 novembre 2026  
+**&#201;tudiant / compte :** amenbhs  
+
+Ce document liste **toutes les &#233;tapes r&#233;alis&#233;es** et les **commandes ex&#233;cut&#233;es**, dans l’ordre chronologique.
+
+---
+
+## Phase 0 — Contexte initial
+
+| &#201;l&#233;ment | Valeur |
+|---------|--------|
+| Dossier local | `C:\Users\yakin\Desktop\ecomerce` |
+| Stack cible | Spring Boot 3.2 + Java 21 + React/Vite/TS + JWT + PostgreSQL/H2 |
+| Objectif | MVP e-commerce + int&#233;gration TP DevSecOps 1 → 4 |
+
+Le workspace &#233;tait vide / &#224; construire → scaffolding complet du projet.
+
+---
+
+## Phase 1 — Cr&#233;ation du projet e-commerce (MVP)
+
+### 1.1 Backend Spring Boot
+
+**&#201;tapes :**
+1. Cr&#233;ation du module `backend/` (Maven, Java 21)
+2. Entit&#233;s : User, Product, Category, Order, OrderItem…
+3. S&#233;curit&#233; JWT (`SecurityConfig`, `JwtService`)
+4. Controllers REST : auth, products, categories, orders, admin
+5. `DataInitializer` : ~28 produits + comptes d&#233;mo
+6. Actuator + Micrometer Prometheus (TP4)
+7. Profil local H2 : `application-local.yml` (port **8083**)
+8. `Dockerfile` multi-stage Maven → JRE
+
+**Commandes typiques :**
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce\backend
+# Build
+.\.tools\maven\bin\mvn.cmd -B clean package -DskipTests
+# ou
+mvn -B clean package -DskipTests
+
+# Lancement local (H2)
+java -jar target\ecommerce-backend-1.0.0.jar --spring.profiles.active=local --server.port=8083
+```
+
+**V&#233;rifications :**
+
+```powershell
+Invoke-WebRequest http://localhost:8083/actuator/health -UseBasicParsing
+Invoke-WebRequest http://localhost:8083/api/products -UseBasicParsing
+Invoke-WebRequest http://localhost:8083/actuator/prometheus -UseBasicParsing
+```
+
+### 1.2 Frontend React + Vite
+
+**&#201;tapes :**
+1. Cr&#233;ation `frontend/` (Vite + React + TypeScript + Tailwind)
+2. Pages : Accueil, Produits, Login, Panier, Admin…
+3. Proxy API → backend (`vite.config.ts` → `http://localhost:8083`)
+4. Design moderne + comptes d&#233;mo cliquables
+
+**Commandes :**
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce\frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+**URL :** http://127.0.0.1:5173/
+
+**Comptes d&#233;mo :**
+
+| R&#244;le | Email | Mot de passe |
+|------|-------|--------------|
+| Admin | admin@boutique.tn | admin123 |
+| Client | client@boutique.tn | client123 |
+| Clients | sara@ / mohamed@ / amira@boutique.tn | client123 |
+
+### 1.3 Docker Compose applicatif
+
+Fichier racine `docker-compose.yml` : Postgres + backend + frontend.
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce
+docker compose up -d --build
+```
+
+*(En cas de conflit port 8080 / VMP d&#233;sactiv&#233; → mode local H2:8083 + Vite:5173.)*
+
+---
+
+## Phase 2 — Int&#233;gration DevSecOps (TP1 → TP4)
+
+### 2.1 Fichiers ajout&#233;s
+
+```
+ecomerce/
+├── .github/workflows/ci.yml          # Pipeline CI/CD + SCA
+├── .gitleaks.toml                    # Allowlist secret p&#233;dagogique TP2
+├── backend/
+│   ├── Dockerfile
+│   └── sonar-project.properties
+├── monitoring/
+│   ├── docker-compose.yml            # Prometheus + Grafana
+│   └── prometheus.yml
+├── RAPPORT_DEVSECOPS.md
+├── RESULTATS_TP.md
+├── RAPPORT_COMPLET_CAPTURES.md
+├── RAPPORT_DEVSECOPS_COMPLET.pdf
+└── RAPPORT_CHRONOLOGIQUE_COMPLET.md  # ce fichier
+```
+
+### 2.2 TP1 — Git, Maven, Docker, CI
+
+**Commandes Git (mise sur GitHub `tp-devsecopsexam`) :**
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce
+git init
+git add .
+git commit -m &quot;feat: initial MaBoutique e-commerce with DevSecOps pipeline&quot;
+git branch -M main
+git remote add origin https://github.com/amenbhs/tp-devsecopsexam.git
+git push -u origin main
+```
+
+**Maven :**
+
+```powershell
+cd backend
+mvn -B clean package -DskipTests
+```
+
+**Docker image backend :**
+
+```powershell
+cd backend
+docker build -t maboutique-backend:latest .
+```
+
+### 2.3 TP2 — Pipeline s&#233;curis&#233; (Gitleaks + Trivy)
+
+**D&#233;mo Gitleaks — injection faux secret :**
+
+```powershell
+# Cr&#233;ation SecretDemo.java avec faux token ghp_…
+git add .
+git commit -m &quot;test: inject fake secret for Gitleaks TP2&quot;
+git push origin main
+# → Run Actions en &#233;chec (d&#233;mo)
+```
+
+**Retrait du secret :**
+
+```powershell
+# Suppression SecretDemo.java
+git add .
+git commit -m &quot;fix: remove fake secret after Gitleaks TP2 demo&quot;
+git push origin main
+```
+
+**Scan Gitleaks local (apr&#232;s config `.gitleaks.toml`) :**
+
+```powershell
+.\.tools\gitleaks.exe detect --source . --config .gitleaks.toml --exit-code 0 -v
+# R&#233;sultat : no leaks found
+```
+
+**Trivy (dans CI) :** scan image `maboutique-backend:latest` (CRITICAL/HIGH).
+
+### 2.4 TP3 — SonarCloud
+
+**Config :**
+
+```properties
+# backend/sonar-project.properties
+sonar.projectKey=maboutique-backend
+sonar.organization=amenbhs
+sonar.host.url=https://sonarcloud.io
+```
+
+**Secrets GitHub pos&#233;s :**
+
+| Secret | Valeur |
+|--------|--------|
+| `SONAR_TOKEN` | token g&#233;n&#233;r&#233; SonarCloud |
+| `SONAR_ORGANIZATION` | `amenbhs` |
+| `SONAR_PROJECT_KEY` | `maboutique-backend` |
+
+**Analyse Maven (CI) :**
+
+```bash
+mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
+  -Dsonar.organization=&quot;$ORG&quot; \
+  -Dsonar.projectKey=&quot;$KEY&quot; \
+  -Dsonar.host.url=https://sonarcloud.io \
+  -Dsonar.token=&quot;$SONAR_TOKEN&quot;
+```
+
+&gt; **Note :** le compte SonarCloud n’avait **pas encore d’organisation** → l’&#233;tape Sonar affiche un warning et ne bloque plus le pipeline. &#192; finaliser : cr&#233;er une org Free sur https://sonarcloud.io puis relancer Actions.
+
+### 2.5 TP4 — Monitoring
+
+**D&#233;marrage Prometheus + Grafana :**
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce\monitoring
+docker rm -f prometheus grafana 2&gt;$null
+docker compose up -d
+docker ps
+```
+
+**URLs :**
+
+| Service | URL | Acc&#232;s |
+|---------|-----|-------|
+| Prometheus | http://localhost:9090/targets | Targets UP |
+| Grafana | http://localhost:3001 | admin / admin |
+| Actuator | http://localhost:8083/actuator/prometheus | scrape host |
+
+**Prometheus scrape :** `host.docker.internal:8083/actuator/prometheus` → job `maboutique-backend` **UP**.
+
+**R&#233;paration Docker / VMP (Windows) :**
+
+```powershell
+# Scripts cr&#233;&#233;s
+.\REPARER_ENV.ps1
+.\REPARER_ENV_AUTO.ps1
+# R&#233;sultat : VMP Enabled (red&#233;marrage Windows requis &#224; l’&#233;poque)
+```
+
+---
+
+## Phase 3 — Pipeline CI : corrections jusqu’au succ&#232;s
+
+### 3.1 Historique des commits (ordre)
+
+| Commit | Message | R&#244;le |
+|--------|---------|------|
+| `3b92816` | feat: initial MaBoutique… | Import / base projet + CI |
+| `33ef35a` | chore: add Windows Docker repair script | Fix environnement Docker |
+| `1d0064d` | test: inject fake secret for Gitleaks TP2 | D&#233;mo TP2 |
+| `abaf833` | fix: remove fake secret… | Nettoyage secret |
+| `27da87f` | fix: harden CI Gitleaks binary… | Gitleaks binaire officiel |
+| `514e4bd` | fix: simplify CI workflow… | Stabilisation Actions |
+| `72cb708` | fix: repair DevSecOps CI (Trivy v0.36…) | Trivy valide + allowlist + rapports |
+| `d09028b` | fix: clear CI annotations… | Sonar Maven, skip Docker Hub vide |
+| `96387e5` | fix: keep CI green when SonarCloud org missing | Sonar soft-fail si pas d’org |
+
+### 3.2 Probl&#232;mes rencontr&#233;s et correctifs
+
+| Probl&#232;me | Correctif |
+|----------|-----------|
+| Port 8080 occup&#233; | Backend local **8083** + profil `local` |
+| VMP Docker d&#233;sactiv&#233; | Scripts r&#233;paration + red&#233;marrage Windows |
+| `trivy-action@0.28.0` introuvable | → `@v0.36.0` |
+| Secret p&#233;dagogique dans l’historique Git | `.gitleaks.toml` allowlist |
+| Annotation &#171; Username and password required &#187; | Plus de `docker login` sans secrets |
+| Sonar Action vuln&#233;rable / Node 20 | Maven sonar-plugin + `checkout@v6` / `setup-java@v6` |
+| Org SonarCloud absente | Warning + continue (pipeline reste vert) |
+
+### 3.3 Commandes push / suivi Actions
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce
+git add .
+git commit -m &quot;fix: …&quot;
+git push origin main
+
+# Suivi run (API publique)
+Invoke-RestMethod &quot;https://api.github.com/repos/amenbhs/tp-devsecopsexam/actions/runs?per_page=1&quot;
+```
+
+### 3.4 R&#233;sultat final pipeline
+
+**Run SUCCESS :** https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45848734822
+
+| &#201;tape | R&#233;sultat |
+|-------|----------|
+| Checkout + JDK 21 | success |
+| Gitleaks | success |
+| Maven package | success |
+| SonarCloud (Maven) | success* (warning si org absente) |
+| Docker build + health | success |
+| Trivy + SARIF | success |
+| Push Docker Hub | success (ignor&#233; sans secrets) |
+
+\* L’analyse Sonar r&#233;elle n&#233;cessite la cr&#233;ation d’une organisation Free sur SonarCloud.
+
+### 3.5 Contenu actuel du workflow (`ci.yml`)
+
+Ordre des &#233;tapes CI :
+
+1. `actions/checkout@v6`
+2. `actions/setup-java@v6` (Java 21 Temurin + cache Maven)
+3. Gitleaks v8.21.2 (binaire)
+4. Upload artifact Gitleaks
+5. `mvn clean package -DskipTests`
+6. SonarCloud via `sonar-maven-plugin`
+7. `docker build`
+8. Healthcheck container (boucle curl Actuator)
+9. Trivy table + SARIF (`trivy-action@v0.36.0`)
+10. Upload artifact Trivy
+11. Push Docker Hub **uniquement si** secrets pr&#233;sents
+
+---
+
+## Phase 4 — Captures d’&#233;cran et rapports
+
+### 4.1 Dossier captures
+
+```powershell
+mkdir rapport-captures
+# Captures prises via navigateur (frontend, Prometheus, Grafana, GitHub Actions…)
+# + pages HTML d’&#233;vidence (docker ps, git log, maven, actuator, gitleaks)
+```
+
+### 4.2 G&#233;n&#233;ration PDF
+
+```powershell
+cd C:\Users\yakin\Desktop\ecomerce\rapport-captures
+python generer_pdf.py
+# Produit : C:\Users\yakin\Desktop\ecomerce\RAPPORT_DEVSECOPS_COMPLET.pdf
+```
+
+Chaque capture du PDF contient :
+- **Description** (ce qui est visible)
+- **Pourquoi on l’a faite** (objectif / preuve TP)
+
+### 4.3 Documents produits
+
+| Fichier | Contenu |
+|---------|---------|
+| `RAPPORT_DEVSECOPS.md` | Rapport p&#233;dagogique commandes TP1–4 |
+| `RESULTATS_TP.md` | R&#233;sultats / statut final |
+| `RAPPORT_COMPLET_CAPTURES.md` | Rapport + images Markdown |
+| `RAPPORT_DEVSECOPS_COMPLET.pdf` | PDF avec captures comment&#233;es |
+| `RAPPORT_CHRONOLOGIQUE_COMPLET.md` | **Ce rapport** (toutes &#233;tapes + commandes) |
+
+---
+
+## Phase 5 — &#201;tat final v&#233;rifi&#233; (local)
+
+```powershell
+# Services
+docker ps
+# grafana Up :3001 | prometheus Up :9090
+
+# Backend
+curl http://localhost:8083/actuator/health   # {&quot;status&quot;:&quot;UP&quot;}
+curl http://localhost:8083/api/products      # 28 produits
+
+# Frontend
+# http://127.0.0.1:5173 → 200
+
+# Prometheus
+curl &quot;http://localhost:9090/api/v1/query?query=up&quot;
+# maboutique-backend = 1 , prometheus = 1
+```
+
+---
+
+## R&#233;capitulatif &#171; de 0 &#224; la fin &#187;
+
+```
+1. Scaffold MVP (backend Spring + frontend React)
+2. Donn&#233;es d&#233;mo + UI + JWT
+3. Ajout DevSecOps : ci.yml, Dockerfile, sonar, monitoring
+4. Push GitHub amenbhs/tp-devsecopsexam
+5. D&#233;mo Gitleaks (inject → fail → remove)
+6. R&#233;paration Docker/VMP + d&#233;marrage Prometheus/Grafana
+7. Corrections CI (Trivy, Gitleaks, Sonar Maven, actions &#224; jour)
+8. Secrets Sonar sur GitHub
+9. Pipeline Actions SUCCESS
+10. Captures + PDF + rapports
+```
+
+---
+
+## Liens utiles
+
+| Ressource | Lien |
+|-----------|------|
+| Repo | https://github.com/amenbhs/tp-devsecopsexam |
+| Actions (run vert) | https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45848734822 |
+| Secrets Actions | https://github.com/amenbhs/tp-devsecopsexam/settings/secrets/actions |
+| Frontend local | http://127.0.0.1:5173 |
+| Backend health | http://localhost:8083/actuator/health |
+| Prometheus | http://localhost:9090/targets |
+| Grafana | http://localhost:3001 |
+| SonarCloud (cr&#233;er org) | https://sonarcloud.io |
+
+---
+
+*Fin du rapport chronologique — toutes les &#233;tapes depuis l’importation / cr&#233;ation du projet jusqu’&#224; la livraison des preuves DevSecOps.*
+</body></html>

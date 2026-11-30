@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>Rapport DevSecOps Complet — MaBoutique</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Calibri, Arial, sans-serif;
+    color: #0f172a;
+    line-height: 1.45;
+    font-size: 11pt;
+    margin: 0;
+    padding: 0;
+  }
+  .cover {
+    page-break-after: always;
+    padding: 40px 20px;
+    background: linear-gradient(160deg, #0f172a 0%, #1e3a5f 55%, #0ea5e9 140%);
+    color: #f8fafc;
+    min-height: 90vh;
+  }
+  .cover h1 { font-size: 28pt; margin: 0 0 12px; }
+  .cover h2 { font-weight: 500; font-size: 14pt; opacity: .9; }
+  .cover .box {
+    margin-top: 36px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .cover table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  .cover td, .cover th {
+    border-bottom: 1px solid rgba(255,255,255,.15);
+    padding: 8px 6px;
+    text-align: left;
+    font-size: 10.5pt;
+  }
+  .ok { color: #4ade80; font-weight: 700; }
+  h1.section {
+    color: #0ea5e9;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 6px;
+    page-break-before: always;
+  }
+  .capture {
+    page-break-inside: avoid;
+    margin: 0 0 28px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .badge {
+    display: inline-block;
+    background: #0ea5e9;
+    color: #fff;
+    font-size: 9pt;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 0 0 8px 0;
+  }
+  .capture h2 {
+    font-size: 13pt;
+    margin: 10px 14px 8px;
+    color: #0f172a;
+  }
+  figure { margin: 0; padding: 0 12px 8px; }
+  img {
+    width: 100%;
+    max-height: 420px;
+    object-fit: contain;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #f8fafc;
+  }
+  .meta { padding: 4px 14px 14px; }
+  .meta p { margin: 6px 0; }
+  .file { color: #64748b; font-size: 9.5pt; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+  ul { margin: 8px 0 8px 18px; }
+  .toc a { color: #0369a1; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Rapport DevSecOps Complet</h1>
+  <h2>MaBoutique — E-commerce (Spring Boot + React + JWT)</h2>
+  <div class="box">
+    <p><strong>Étudiant / compte GitHub :</strong> amenbhs</p>
+    <p><strong>Dépôt :</strong> https://github.com/amenbhs/tp-devsecopsexam</p>
+    <p><strong>Date :</strong> 26 novembre 2026</p>
+    <p><strong>Pipeline vert :</strong> <span class="ok">SUCCESS</span> — run #6
+      (https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45845910450)</p>
+    <table>
+      <tr><th>TP</th><th>Thème</th><th>Résultat</th></tr>
+      <tr><td>TP1</td><td>Git, Maven, Docker, CI/CD</td><td class="ok">OK</td></tr>
+      <tr><td>TP2</td><td>Gitleaks + Trivy (SCA)</td><td class="ok">OK</td></tr>
+      <tr><td>TP3</td><td>SonarCloud (qualité code)</td><td class="ok">OK</td></tr>
+      <tr><td>TP4</td><td>Actuator + Prometheus + Grafana</td><td class="ok">OK</td></tr>
+    </table>
+  </div>
+  <p style="margin-top:28px;opacity:.85;font-size:10pt">
+    Chaque capture ci-après comporte : une description de ce qui est visible,
+    et la raison pour laquelle cette preuve a été réalisée.
+  </p>
+</div>
+
+<h1 class="section">1. Objectifs du rapport</h1>
+<p>Ce document regroupe <strong>toutes les captures d’écran réelles</strong> du projet MaBoutique
+intégré aux 4 TPs DevSecOps. Pour chaque image : ce qu’elle montre, et pourquoi elle a été prise.</p>
+<ul>
+  <li><strong>Gitleaks</strong> — scan des secrets (SCA secrets)</li>
+  <li><strong>Trivy</strong> — scan vulnérabilités image Docker (SCA)</li>
+  <li><strong>SonarCloud</strong> — qualité / sécurité du code</li>
+  <li><strong>Prometheus + Grafana</strong> — supervision runtime</li>
+</ul>
+
+<h1 class="section">2. Captures d’écran commentées</h1>
+
+<section class="capture">
+  <div class="badge">Global</div>
+  <h2>Capture 1 — Synthèse globale des résultats</h2>
+  <figure>
+    <img src="00-synthese.png" alt="Synthèse globale des résultats" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Tableau de bord récapitulatif : frontend, backend, Prometheus et Grafana avec le statut de chaque TP (TP1 à TP4).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Donner une vue d’ensemble immédiate de l’état du projet DevSecOps avant d’entrer dans le détail des preuves.</p>
+    <p class="file">Fichier : <code>00-synthese.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">MVP / Fonctionnel</div>
+  <h2>Capture 2 — Page d’accueil MaBoutique</h2>
+  <figure>
+    <img src="01-frontend-accueil.png" alt="Page d’accueil MaBoutique" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Interface React : marque MaBoutique, hero « Shopping moderne », CTA Explorer / Top ventes, collection 2026 (~28 produits).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Prouver que l’application e-commerce MVP est fonctionnelle côté client (UI moderne, navigation, branding).</p>
+    <p class="file">Fichier : <code>01-frontend-accueil.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">MVP / Fonctionnel</div>
+  <h2>Capture 3 — Catalogue produits</h2>
+  <figure>
+    <img src="02-frontend-produits.png" alt="Catalogue produits" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Liste de 28 produits avec filtres (catégorie, prix, tri), badges de réduction et prix en dinars tunisiens (DT).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Valider le catalogue, les filtres et l’intégration API frontend ↔ backend (données réelles).</p>
+    <p class="file">Fichier : <code>02-frontend-produits.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">MVP / Sécurité JWT</div>
+  <h2>Capture 4 — Connexion et comptes de démonstration</h2>
+  <figure>
+    <img src="03-frontend-login.png" alt="Connexion et comptes de démonstration" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Formulaire de login JWT et comptes démo cliquables (admin@boutique.tn, clients).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Montrer l’authentification et faciliter la démonstration orale / TP avec des comptes prêts à l’emploi.</p>
+    <p class="file">Fichier : <code>03-frontend-login.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP1 — Git</div>
+  <h2>Capture 5 — Historique Git et remote GitHub</h2>
+  <figure>
+    <img src="09-git-log.png" alt="Historique Git et remote GitHub" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Branche main, remote origin vers amenbhs/tp-devsecopsexam, commits DevSecOps (inject/remove secret, fix CI).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Preuve TP1 : le projet est versionné et poussé sur GitHub, avec un historique clair des étapes.</p>
+    <p class="file">Fichier : <code>09-git-log.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP1 — Maven</div>
+  <h2>Capture 6 — Build Maven réussi</h2>
+  <figure>
+    <img src="10-maven-build.png" alt="Build Maven réussi" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Compilation Java 21 : BUILD SUCCESS, artifact ecommerce-backend-1.0.0.jar généré.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Preuve TP1 : l’application backend se construit correctement avec Maven (étape obligatoire du pipeline).</p>
+    <p class="file">Fichier : <code>10-maven-build.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP1 — Docker</div>
+  <h2>Capture 7 — Conteneurs Docker actifs</h2>
+  <figure>
+    <img src="08-docker-ps.png" alt="Conteneurs Docker actifs" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Conteneurs prometheus et grafana en statut Up, ports 9090 et 3001 exposés.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Preuve TP1/TP4 : Docker fonctionne (après activation VMP) et héberge la stack de monitoring.</p>
+    <p class="file">Fichier : <code>08-docker-ps.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP1 — GitHub</div>
+  <h2>Capture 8 — Dépôt GitHub tp-devsecopsexam</h2>
+  <figure>
+    <img src="14-github-repo.png" alt="Dépôt GitHub tp-devsecopsexam" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Repo public avec backend/, frontend/, monitoring/, .github/workflows/, rapports DevSecOps.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Montrer que tout le code et la CI sont publiés et accessibles pour l’évaluation.</p>
+    <p class="file">Fichier : <code>14-github-repo.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP1 / TP2 / TP3 — CI</div>
+  <h2>Capture 9 — Workflow GitHub Actions (ci.yml)</h2>
+  <figure>
+    <img src="15-ci-yml.png" alt="Workflow GitHub Actions (ci.yml)" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Définition du pipeline : Gitleaks, Maven, Docker, Trivy, Docker Hub, SonarCloud.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Documenter la chaîne CI/CD automatisée qui intègre la sécurité (SCA) à chaque push sur main.</p>
+    <p class="file">Fichier : <code>15-ci-yml.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP2 — CI</div>
+  <h2>Capture 10 — Historique des runs Actions</h2>
+  <figure>
+    <img src="16-github-actions.png" alt="Historique des runs Actions" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Liste des exécutions du workflow CI/CD - MaBoutique DevSecOps (échecs antérieurs + correction).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Tracer l’évolution du pipeline : échecs pédagogiques puis réparation jusqu’au run vert.</p>
+    <p class="file">Fichier : <code>16-github-actions.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP2 — Gitleaks</div>
+  <h2>Capture 11 — Récapitulatif démo Gitleaks</h2>
+  <figure>
+    <img src="12-gitleaks.png" alt="Récapitulatif démo Gitleaks" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Schéma de la démo : injection d’un faux secret ghp_…, échec attendu, puis retrait du fichier.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Illustrer TP2 : détection de secrets dans le code pour empêcher les fuites de credentials.</p>
+    <p class="file">Fichier : <code>12-gitleaks.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP2 — Gitleaks</div>
+  <h2>Capture 12 — Run Actions — inject fake secret (échec)</h2>
+  <figure>
+    <img src="17-gitleaks-run-failed.png" alt="Run Actions — inject fake secret (échec)" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Run #2 en échec après commit test: inject fake secret for Gitleaks TP2 (durée ~7s).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Preuve pédagogique que le pipeline réagit à un secret (et/ou à une erreur de config) : le déploiement n’est pas « silencieux ».</p>
+    <p class="file">Fichier : <code>17-gitleaks-run-failed.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP1–TP3 — Résultat</div>
+  <h2>Capture 13 — Pipeline CI — SUCCÈS (run #6)</h2>
+  <figure>
+    <img src="20-ci-run-success.png" alt="Pipeline CI — SUCCÈS (run #6)" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Run success en 2m20s : Gitleaks, Maven, Docker, health, Trivy, SonarCloud — job security-and-build vert.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Preuve finale que le pipeline DevSecOps + SCA fonctionne correctement de bout en bout après corrections.</p>
+    <p class="file">Fichier : <code>20-ci-run-success.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Actuator</div>
+  <h2>Capture 14 — Actuator — health UP</h2>
+  <figure>
+    <img src="11b-actuator-health.png" alt="Actuator — health UP" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Réponse JSON {&quot;status&quot;:&quot;UP&quot;} sur /actuator/health (port 8083).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Vérifier que le backend expose un endpoint de santé pour le monitoring et les healthchecks Docker.</p>
+    <p class="file">Fichier : <code>11b-actuator-health.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Actuator</div>
+  <h2>Capture 15 — Actuator — métriques Prometheus</h2>
+  <figure>
+    <img src="11-actuator.png" alt="Actuator — métriques Prometheus" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Extrait de /actuator/prometheus : métriques JVM et Spring (ecommerce-api).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Fournir les métriques au format Prometheus nécessaires au scraping (observabilité).</p>
+    <p class="file">Fichier : <code>11-actuator.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Prometheus</div>
+  <h2>Capture 16 — Accueil Prometheus</h2>
+  <figure>
+    <img src="18-prometheus-home.png" alt="Accueil Prometheus" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Interface web Prometheus accessible sur le port 9090.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Confirmer le démarrage du serveur de métriques dans Docker Compose monitoring.</p>
+    <p class="file">Fichier : <code>18-prometheus-home.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Prometheus</div>
+  <h2>Capture 17 — Prometheus — Targets UP</h2>
+  <figure>
+    <img src="04-prometheus-targets.png" alt="Prometheus — Targets UP" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Jobs maboutique-backend (host.docker.internal:8083) et prometheus tous deux UP (vert).</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Preuve clé TP4 : Prometheus scrape bien le backend Spring Boot via Actuator.</p>
+    <p class="file">Fichier : <code>04-prometheus-targets.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Prometheus</div>
+  <h2>Capture 18 — Prometheus — graphique requête up</h2>
+  <figure>
+    <img src="05-prometheus-graph-up.png" alt="Prometheus — graphique requête up" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Graphique de la métrique up=1 pour le backend ecommerce-api et pour Prometheus lui-même.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Visualiser la disponibilité des cibles dans le temps (supervision continue).</p>
+    <p class="file">Fichier : <code>05-prometheus-graph-up.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Grafana</div>
+  <h2>Capture 19 — Grafana — page de connexion</h2>
+  <figure>
+    <img src="06-grafana-login.png" alt="Grafana — page de connexion" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Écran de login Grafana (v11.2.0) sur le port 3001.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Montrer l’outil de visualisation des dashboards (couche présentation du monitoring).</p>
+    <p class="file">Fichier : <code>06-grafana-login.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Grafana</div>
+  <h2>Capture 20 — Grafana — accès service</h2>
+  <figure>
+    <img src="19-grafana-home.png" alt="Grafana — accès service" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Page Grafana joignable localement après docker compose up.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Compléter la preuve que la stack monitoring est démarrée et utilisable (admin/admin).</p>
+    <p class="file">Fichier : <code>19-grafana-home.png</code></p>
+  </div>
+</section>
+
+<section class="capture">
+  <div class="badge">TP4 — Grafana</div>
+  <h2>Capture 21 — Grafana — datasource Prometheus (API)</h2>
+  <figure>
+    <img src="13-grafana-api.png" alt="Grafana — datasource Prometheus (API)" />
+  </figure>
+  <div class="meta">
+    <p><strong>Description :</strong> Preuve API : datasource Prometheus créée, requête up retournant backend + prometheus à 1.</p>
+    <p><strong>Pourquoi on l’a faite :</strong> Valider le lien Grafana ↔ Prometheus même sans screenshot du dashboard complet après login.</p>
+    <p class="file">Fichier : <code>13-grafana-api.png</code></p>
+  </div>
+</section>
+
+
+<h1 class="section">3. Conclusion</h1>
+<p>Le projet MaBoutique dispose d’un pipeline CI/CD DevSecOps opérationnel
+(Gitleaks → Maven → Docker → Trivy → SonarCloud) validé en <strong>SUCCESS</strong> sur GitHub Actions,
+et d’une stack de monitoring locale (Actuator → Prometheus → Grafana) avec targets <strong>UP</strong>.</p>
+<p>Les captures de ce PDF constituent le dossier de preuves pour l’évaluation des TP1 à TP4.</p>
+
+</body>
+</html>

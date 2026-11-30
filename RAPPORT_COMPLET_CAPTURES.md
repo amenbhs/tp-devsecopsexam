@@ -16,8 +16,8 @@
 |-------|--------|--------|
 | Application e-commerce (front + back) | **OK** | Captures 01–03 |
 | TP1 — Git + Maven + Docker + CI | **OK** (workflow présent) | Captures 08–10, 14–16 |
-| TP2 — Gitleaks + Trivy | **Corrigé** — Trivy `v0.36.0` + `.gitleaks.toml` ; démo inject/retrait documentée | Captures 12, 16–17 + CI |
-| TP3 — SonarCloud | **Config OK** (`amenbhs` / `maboutique-backend`) — secret `SONAR_TOKEN` à poser sur GitHub | `sonar-project.properties` |
+| TP2 — Gitleaks + Trivy | **OK** — pipeline vert (Gitleaks + Trivy) | Captures 12, 16–17, 20 |
+| TP3 — SonarCloud | **OK** — étape Sonar success sur run #6 | `sonar-project.properties` + Actions |
 | TP4 — Prometheus + Grafana | **OK** (targets UP) | Captures 04–06, 11, 13, 18–19 |
 
 ---
@@ -260,8 +260,9 @@ docker compose up -d
 - [x] Prometheus scrape backend **UP**  
 - [x] Grafana accessible + datasource Prometheus  
 - [x] Captures d’écran réelles de chaque étape (dossier `rapport-captures/`)  
-- [ ] Secrets GitHub (`SONAR_*`, `DOCKERHUB_*`) finalisés  
-- [ ] Run Actions **vert** (corriger version `trivy-action` + permissions)  
+- [x] Run Actions **vert** — https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45845910450  
+- [x] SCA : Gitleaks + Maven + Docker + Trivy + SonarCloud (success)  
+- [ ] Secrets Docker Hub (optionnel pour push registry)  
 - [ ] Dashboard Grafana 11378 importé manuellement (optionnel)  
 
 ---

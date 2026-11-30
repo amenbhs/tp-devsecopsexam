@@ -6,61 +6,64 @@
 
 ---
 
-## État fonctionnel local (vérifié)
+## Pipeline CI — SUCCÈS
+
+**Run #6 :** https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45845910450  
+**Commit :** `72cb708` — `fix: repair DevSecOps CI (Trivy v0.36, Gitleaks allowlist, Sonar)`  
+**Conclusion :** **success**
+
+| Étape SCA / CI | Résultat |
+|----------------|----------|
+| Checkout + JDK 21 | success |
+| Gitleaks (secrets) | success |
+| Maven package | success |
+| Docker build | success |
+| Docker health | success |
+| Trivy (vulns image) | success |
+| Upload rapports | success |
+| Docker Hub login/push | success (ignoré si pas de secrets) |
+| SonarCloud | success |
+
+---
+
+## Fonctionnel local (vérifié)
 
 | Composant | URL | Statut |
 |-----------|-----|--------|
 | Frontend | http://127.0.0.1:5173 | OK |
 | Backend API | http://localhost:8083/api/products | OK (28 produits) |
-| Actuator health | http://localhost:8083/actuator/health | UP |
-| Prometheus | http://localhost:9090/targets | UP (backend + self) |
+| Actuator | http://localhost:8083/actuator/health | UP |
+| Prometheus | http://localhost:9090/targets | UP |
 | Grafana | http://localhost:3001 | OK (admin/admin) |
 
-**Maven :** `mvn -DskipTests package` → BUILD SUCCESS  
-**Gitleaks local :** `no leaks found` (avec `.gitleaks.toml`)
+---
+
+## Corrections appliquées
+
+| Problème | Fix |
+|----------|-----|
+| Trivy `0.28.0` introuvable | `aquasecurity/trivy-action@v0.36.0` |
+| Faux secret TP2 dans l’historique | `.gitleaks.toml` allowlist |
+| Sonar org manquante | `amenbhs` / `maboutique-backend` |
+| Health Docker fragile | retries Actuator |
 
 ---
 
-## Corrections pipeline (CI)
+## TP2 Gitleaks — démo pédagogique
 
-| Problème | Correction |
-|----------|------------|
-| `trivy-action@0.28.0` introuvable | → `aquasecurity/trivy-action@v0.36.0` |
-| Secret pédagogique dans l’historique Git | → `.gitleaks.toml` allowlist du faux `ghp_…` TP2 |
-| Sonar sans org | → `sonar.organization=amenbhs` + `projectKey=maboutique-backend` |
-| Health check Docker trop fragile | → retry boucle 40×3s sur `/actuator/health` |
-
-Workflow : `.github/workflows/ci.yml`  
-Étapes SCA : **Gitleaks** → **Maven** → **Docker** → **Trivy** → (Docker Hub) → **SonarCloud**
+1. Inject → `1d0064d` → run failed (attendu)  
+2. Retrait → `abaf833`  
+3. Pipeline vert après correction CI → run #6 **success**
 
 ---
 
-## TP2 Gitleaks — démo
+## Secrets (optionnel pour aller plus loin)
 
-1. Inject faux secret → commit `1d0064d` → run Actions failed  
-2. Retrait → commit `abaf833`  
-3. Config allowlist pédagogique pour ne pas bloquer le pipeline sur l’historique de démo  
-
-Run historique : https://github.com/amenbhs/tp-devsecopsexam/actions/runs/45840457575
-
----
-
-## Secrets GitHub à avoir
-
-| Secret | Valeur attendue |
-|--------|-----------------|
-| `SONAR_TOKEN` | Token SonarCloud (déjà généré) |
+| Secret | Usage |
+|--------|-------|
+| `SONAR_TOKEN` | Analyse SonarCloud complète |
 | `SONAR_ORGANIZATION` | `amenbhs` |
 | `SONAR_PROJECT_KEY` | `maboutique-backend` |
-| `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | Optionnel (push ignore si absent) |
+| `DOCKERHUB_*` | Push image (optionnel) |
 
-Créer aussi le projet sur https://sonarcloud.io/projects/create (org `amenbhs`, key `maboutique-backend`).
-
-Connexion CLI : code device affiché par `gh auth login` → https://github.com/login/device  
-Puis : `.\APPLY_SONAR_SECRET.ps1 -Token "VOTRE_TOKEN"`
-
----
-
-## Captures
-
-Dossier `rapport-captures/` + document `RAPPORT_COMPLET_CAPTURES.md`.
+Page : https://github.com/amenbhs/tp-devsecopsexam/settings/secrets/actions

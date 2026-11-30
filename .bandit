@@ -1,0 +1,7 @@
+[bandit]
+exclude =
+  /.git/
+  /.tools/
+  /frontend/node_modules/
+  /backend/target/
+  /reports/
