@@ -79,12 +79,12 @@ jobs:
             exit 0
           fi
           ORG="${SONAR_ORGANIZATION:-amenbhs}"
-          KEY="${SONAR_PROJECT_KEY:-maboutique-backend}"
+          KEY="${SONAR_PROJECT_KEY:-tp-devsecopsexam}"
           echo "Sonar org=$ORG project=$KEY"
           mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
             -Dsonar.organization="$ORG" \
             -Dsonar.projectKey="$KEY" \
-            -Dsonar.projectName="MaBoutique Backend" \
+            -Dsonar.projectName="tp-devsecopsexam" \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.branch.name=main \
             -Dsonar.token="$SONAR_TOKEN" \
