@@ -1,0 +1,5 @@
+# Keep GitHub Actions / shell scripts with LF so CI runners don't see CR
+.github/workflows/* text eol=lf
+*.sh text eol=lf
+monitoring/*.yml text eol=lf
+monitoring/**/*.yml text eol=lf
