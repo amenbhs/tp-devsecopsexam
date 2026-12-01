@@ -20,16 +20,16 @@ git push origin main
 │  3. Maven ................. build JAR Java              │
 │  4. SpotBugs .............. SAST Java / bugs sécurité   │
 │  5. SonarCloud ............ qualité + sécurité code     │
-│  6. Hadolint .............. lint Dockerfile             │
-│  7. Docker build .......... image applicative           │
-│  8. Health check .......... conteneur démarre ?         │
+│  6. Docker build .......... image applicative           │
+│  7. Health check .......... conteneur démarre ?         │
+│  8. Prometheus + Grafana .. monitoring CI (preuve TP4)  │
 │  9. Trivy ................. CVE de l'image              │
 │ 10. Push Docker Hub ....... optionnel                   │
 │ 11. Build frontend ........ npm build React             │
 └─────────────────────────────────────────────────────────┘
         │
-        ▼ (en local, hors CI)
-   Actuator → Prometheus → Grafana
+        ▼ (aussi en local)
+   Actuator → Prometheus → Grafana (:9090 / :3001)
 ```
 
 Fichier pipeline : **`.github/workflows/ci.yml`**
@@ -157,27 +157,7 @@ Config : `backend/sonar-project.properties`
 
 ---
 
-## 6. Hadolint
-
-### Qu’est-ce que c’est ?
-Linter de **Dockerfile** (bonnes pratiques / sécurité de l’écriture Docker).
-
-### Pourquoi l’utiliser ?
-- Vérifie le fichier Dockerfile **avant** le build  
-- Complète Trivy (qui scanne l’image **après** build)
-
-### Comment l’utiliser ?
-```cmd
-Get-Content backend\Dockerfile -Raw | docker run --rm -i hadolint/hadolint
-```
-Ou voir l’étape Actions : **Lint Dockerfile with Hadolint**
-
-### Emplacement dans la pipeline
-**Étape 6** — juste **avant** `docker build`.
-
----
-
-## 7. Docker (TP1 / TP2)
+## 6. Docker (TP1 / TP2)
 
 ### Qu’est-ce que c’est ?
 Conteneurisation : image isolée qui contient l’application.
@@ -194,13 +174,13 @@ docker run -d -p 8088:8080 -e SPRING_PROFILES_ACTIVE=local maboutique-backend:la
 ```
 
 ### Emplacement dans la pipeline
-**Étapes 7–8** — build image + test health (`/actuator/health`).
+**Étapes 6–7** — build image + test health (`/actuator/health`).
 
 Fichier : `backend/Dockerfile`
 
 ---
 
-## 8. Trivy (TP2)
+## 7. Trivy (TP2)
 
 ### Qu’est-ce que c’est ?
 Scanner de **vulnérabilités (CVE)** sur les images Docker (OS + libs).
@@ -216,13 +196,13 @@ trivy image --severity CRITICAL,HIGH maboutique-backend:latest
 ```
 
 ### Emplacement dans la pipeline
-**Étape 9** — **après** `docker build` (il faut l’image).
+**Étape 8** — **après** `docker build` (il faut l’image).
 
 Rapport : artifact `trivy-report` (SARIF)
 
 ---
 
-## 9. Docker Hub (optionnel)
+## 8. Docker Hub (optionnel)
 
 ### Qu’est-ce que c’est ?
 Registre public/privé pour stocker les images Docker.
@@ -235,11 +215,11 @@ Secrets GitHub : `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`
 Sans secrets → l’étape est **ignorée** (pas d’erreur).
 
 ### Emplacement dans la pipeline
-**Étape 10** — après Trivy.
+**Étape 9** — après Trivy.
 
 ---
 
-## 10. Node / npm (frontend)
+## 9. Node / npm (frontend)
 
 ### Qu’est-ce que c’est ?
 Runtime + gestionnaire de paquets pour **React / Vite**.
@@ -255,11 +235,11 @@ npm run build
 ```
 
 ### Emplacement dans la pipeline
-**Étape 11** — à la fin (n’altère pas les étapes SCA backend).
+**Étape 10** — à la fin (n’altère pas les étapes SCA backend).
 
 ---
 
-## 11. Spring Boot Actuator (TP4)
+## 10. Spring Boot Actuator (TP4)
 
 ### Qu’est-ce que c’est ?
 Endpoints de monitoring intégrés à Spring Boot (`/actuator/health`, `/actuator/prometheus`).
@@ -280,7 +260,7 @@ Aussi utilisé dans le **health check Docker** de la CI.
 
 ---
 
-## 12. Prometheus (TP4)
+## 11. Prometheus (TP4)
 
 ### Qu’est-ce que c’est ?
 Serveur qui **collecte (scrape)** les métriques à intervalle régulier.
@@ -297,11 +277,12 @@ docker compose up -d
 Interface : http://localhost:9090/targets
 
 ### Emplacement
-**Hors CI** — stack `monitoring/` (après démarrage de l’app).
+**Étape 8 CI** — démarré après le health check Docker (`docker compose` + `prometheus.ci.yml`).  
+Aussi en local via `monitoring/`.
 
 ---
 
-## 13. Grafana (TP4)
+## 12. Grafana (TP4)
 
 ### Qu’est-ce que c’est ?
 Outil de **visualisation** (dashboards) branché sur Prometheus.
@@ -316,6 +297,9 @@ http://localhost:3001
 Login : admin / admin
 Dashboard : MaBoutique - JVM / Spring Boot
 ```
+Datasource Prometheus + dashboard sont **provisionnés** automatiquement  
+(`monitoring/grafana/provisioning/` + `monitoring/grafana/dashboards/`).
+
 Pour remplir les courbes au lancement :
 ```cmd
 cd /d C:\Users\yakin\Desktop\ecomerce\monitoring
@@ -323,7 +307,8 @@ powershell -File charger-metriques.ps1
 ```
 
 ### Emplacement
-**Hors CI** — même `docker compose` que Prometheus.
+**Étape 8 CI** — avec Prometheus : health Grafana, datasource, dashboard `maboutique-jvm`  
+vérifiés ; artifact `monitoring-grafana-prometheus`.
 
 ---
 
@@ -336,14 +321,13 @@ powershell -File charger-metriques.ps1
 | Maven | Build | Compiler Spring Boot | 3 |
 | SpotBugs | SAST Java | Bugs / sécu code Java | 4 |
 | SonarCloud | Qualité / sécu | Dashboard + Quality Gate | 5 |
-| Hadolint | Lint Docker | Dockerfile propre | 6 (avant build) |
-| Docker | Conteneurs | Image app | 7–8 |
+| Docker | Conteneurs | Image app | 6–7 |
+| Prometheus | Monitoring | Collecte métriques | 8 (CI + local) |
+| Grafana | Dashboards | Visualisation JVM/HTTP | 8 (CI + local) |
 | Trivy | SCA image | CVE | 9 (après image) |
 | Docker Hub | Registry | Publier image | 10 (optionnel) |
 | npm / Vite | Build front | Front compile | 11 |
 | Actuator | Métriques | Health + Prometheus | Runtime / health CI |
-| Prometheus | Monitoring | Collecte | Local monitoring |
-| Grafana | Dashboards | Visualisation | Local monitoring |
 
 ---
 

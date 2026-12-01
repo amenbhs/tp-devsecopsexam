@@ -7,7 +7,8 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.2.5</version>
+        <!-- Boot 4 + Framework 7.0.11 : corrige CVE-2026-47884 / 47890 (CRITICAL spring-webmvc) -->
+        <version>4.0.10</version>
         <relativePath/>
     </parent>
 
@@ -20,6 +21,10 @@
     <properties>
         <java.version>21</java.version>
         <jjwt.version>0.12.5</jjwt.version>
+        <!-- Tomcat CRITICAL patches (Boot 4.0.10 gère 11.0.27) -->
+        <tomcat.version>11.0.29</tomcat.version>
+        <postgresql.version>42.7.15</postgresql.version>
+        <logback.version>1.5.34</logback.version>
     </properties>
 
     <dependencies>
@@ -74,6 +79,12 @@
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- Jackson 2 pour jjwt-jackson (Boot 4 utilise Jackson 3 par défaut) -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.21.9</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
@@ -100,7 +111,6 @@
                     </excludes>
                 </configuration>
             </plugin>
-            <!-- SAST Java : SpotBugs + FindSecBugs (adapté Spring Boot) -->
             <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>
