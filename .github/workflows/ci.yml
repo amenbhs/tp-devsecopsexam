@@ -202,45 +202,68 @@ jobs:
             sleep 3
           done
           curl -sf http://127.0.0.1:8080/actuator/prometheus | head -n 5
-          docker exec prometheus wget -qO- http://maboutique-monitor:8080/actuator/health || true
+          docker exec prometheus wget -qO- http://maboutique-monitor:8080/actuator/prometheus | head -n 3 || true
+          curl -s -X POST http://127.0.0.1:9090/-/reload || true
 
       - name: Verify Prometheus scrape + Grafana datasource
         run: |
-          set -e
           mkdir -p reports/monitoring
-          for i in 1 2 3 4 5; do
-            curl -sf http://127.0.0.1:8080/actuator/health >/dev/null || true
-            curl -sf http://127.0.0.1:8080/api/products >/dev/null || true
+          echo "=== traffic ==="
+          for i in 1 2 3; do
+            curl -s http://127.0.0.1:8080/actuator/health >/dev/null || true
+            curl -s http://127.0.0.1:8080/api/products >/dev/null || true
             sleep 1
           done
 
+          echo "=== wait Prometheus target UP ==="
           OK_UP=0
-          for i in $(seq 1 30); do
-            curl -sf http://127.0.0.1:9090/api/v1/targets > reports/monitoring/prometheus-targets.json
-            if jq -e '.data.activeTargets[] | select(.labels.job=="maboutique-backend" and .health=="up")' \
-              reports/monitoring/prometheus-targets.json >/dev/null; then
-              OK_UP=1
-              echo "Prometheus target maboutique-backend UP (try $i)"
-              break
+          for i in $(seq 1 40); do
+            curl -s http://127.0.0.1:9090/api/v1/targets > reports/monitoring/prometheus-targets.json || true
+            if grep -q 'maboutique-backend' reports/monitoring/prometheus-targets.json \
+              && grep -q '"health":"up"' reports/monitoring/prometheus-targets.json; then
+              # confirm the backend job specifically is up (not only prometheus job)
+              if python3 - <<'PY'
+import json
+d=json.load(open("reports/monitoring/prometheus-targets.json"))
+ok=any(t.get("labels",{}).get("job")=="maboutique-backend" and t.get("health")=="up" for t in d.get("data",{}).get("activeTargets",[]))
+raise SystemExit(0 if ok else 1)
+PY
+              then
+                OK_UP=1
+                echo "Prometheus target maboutique-backend UP (try $i)"
+                break
+              fi
             fi
             echo "Waiting scrape... ($i)"
-            cat reports/monitoring/prometheus-targets.json | jq -r '.data.activeTargets[] | "\(.labels.job)=\(.health) err=\(.lastError)"' || true
+            python3 - <<'PY' || true
+import json
+try:
+  d=json.load(open("reports/monitoring/prometheus-targets.json"))
+  for t in d.get("data",{}).get("activeTargets",[]):
+    print(f"{t.get('labels',{}).get('job')}={t.get('health')} err={t.get('lastError')}")
+except Exception as e:
+  print("parse error:", e)
+PY
             sleep 2
           done
 
-          curl -sf 'http://127.0.0.1:9090/api/v1/query?query=up' | tee reports/monitoring/prometheus-up.json
+          curl -sG http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=up' \
+            | tee reports/monitoring/prometheus-up.json
           echo
-          curl -sf http://127.0.0.1:3001/api/health | tee reports/monitoring/grafana-health.json
+          curl -s http://127.0.0.1:3001/api/health | tee reports/monitoring/grafana-health.json
           echo
-          curl -sf -u admin:admin http://127.0.0.1:3001/api/datasources | tee reports/monitoring/grafana-datasources.json
+          curl -s -u admin:admin http://127.0.0.1:3001/api/datasources \
+            | tee reports/monitoring/grafana-datasources.json
           echo
 
+          echo "=== wait Grafana dashboard ==="
           OK_DASH=0
           for i in $(seq 1 20); do
-            curl -sf -u admin:admin 'http://127.0.0.1:3001/api/search?query=MaBoutique' \
-              | tee reports/monitoring/grafana-dashboards.json
+            curl -s -u admin:admin 'http://127.0.0.1:3001/api/search?query=MaBoutique' \
+              > reports/monitoring/grafana-dashboards.json || true
             if grep -q 'maboutique-jvm' reports/monitoring/grafana-dashboards.json; then
               OK_DASH=1
+              echo "Dashboard found (try $i)"
               break
             fi
             sleep 2
@@ -248,21 +271,42 @@ jobs:
 
           if [ "$OK_DASH" != "1" ]; then
             echo "Dashboard absent — import API..."
-            jq -n --slurpfile d monitoring/grafana/dashboards/maboutique-jvm.json \
-              '{dashboard: $d[0], overwrite: true}' \
-              > /tmp/grafana-import.json
-            curl -sf -u admin:admin -H 'Content-Type: application/json' \
+            python3 - <<'PY'
+import json
+dash=json.load(open("monitoring/grafana/dashboards/maboutique-jvm.json"))
+json.dump({"dashboard": dash, "overwrite": True}, open("/tmp/grafana-import.json","w"))
+PY
+            curl -s -u admin:admin -H 'Content-Type: application/json' \
               -d @/tmp/grafana-import.json \
-              http://127.0.0.1:3001/api/dashboards/db | tee reports/monitoring/grafana-import.json
-            curl -sf -u admin:admin 'http://127.0.0.1:3001/api/search?query=MaBoutique' \
+              http://127.0.0.1:3001/api/dashboards/db \
+              | tee reports/monitoring/grafana-import.json
+            curl -s -u admin:admin 'http://127.0.0.1:3001/api/search?query=MaBoutique' \
               | tee reports/monitoring/grafana-dashboards.json
           fi
 
           echo
-          test "$OK_UP" = "1"
-          grep -q '"database":"ok"' reports/monitoring/grafana-health.json
-          grep -q 'Prometheus' reports/monitoring/grafana-datasources.json
-          grep -q 'maboutique-jvm' reports/monitoring/grafana-dashboards.json
+          echo "OK_UP=$OK_UP"
+          cat reports/monitoring/prometheus-targets.json | head -c 2000 || true
+          echo
+          if [ "$OK_UP" != "1" ]; then
+            echo "FAIL: Prometheus target maboutique-backend not UP"
+            exit 1
+          fi
+          if ! grep -Eq '"database"[[:space:]]*:[[:space:]]*"ok"' reports/monitoring/grafana-health.json; then
+            echo "FAIL: Grafana health"
+            cat reports/monitoring/grafana-health.json || true
+            exit 1
+          fi
+          if ! grep -q 'Prometheus' reports/monitoring/grafana-datasources.json; then
+            echo "FAIL: Grafana datasource Prometheus missing"
+            cat reports/monitoring/grafana-datasources.json || true
+            exit 1
+          fi
+          if ! grep -q 'maboutique-jvm' reports/monitoring/grafana-dashboards.json; then
+            echo "FAIL: Grafana dashboard maboutique-jvm missing"
+            cat reports/monitoring/grafana-dashboards.json || true
+            exit 1
+          fi
           echo "Monitoring OK — Grafana http://127.0.0.1:3001 | Prometheus http://127.0.0.1:9090"
 
       - name: Upload monitoring proofs
