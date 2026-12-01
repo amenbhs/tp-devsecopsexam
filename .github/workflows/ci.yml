@@ -91,7 +91,7 @@ jobs:
             echo "::warning::SonarCloud a échoué — vérifie org/projet/token."
             exit 0
           }
-
+#ggggggggggggggggggggggggggggg
       - name: Build Docker image
         working-directory: backend
         run: docker build -t maboutique-backend:latest .
