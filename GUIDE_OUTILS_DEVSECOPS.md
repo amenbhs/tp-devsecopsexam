@@ -22,14 +22,14 @@ git push origin main
 │  5. SonarCloud ............ qualité + sécurité code     │
 │  6. Docker build .......... image applicative           │
 │  7. Health check .......... conteneur démarre ?         │
-│  8. Prometheus + Grafana .. monitoring CI (preuve TP4)  │
-│  9. Trivy ................. CVE de l'image              │
-│ 10. Push Docker Hub ....... optionnel                   │
+│  8. Trivy ................. CVE de l'image              │
+│  9. Push Docker Hub ....... optionnel                   │
+│ 10. Prometheus + Grafana .. monitoring (après push)     │
 │ 11. Build frontend ........ npm build React             │
 └─────────────────────────────────────────────────────────┘
         │
-        ▼ (aussi en local)
-   Actuator → Prometheus → Grafana (:9090 / :3001)
+        ▼ (local — Docker Desktop doit être démarré)
+   Actuator → Prometheus (:9090) → Grafana (:3001)
 ```
 
 Fichier pipeline : **`.github/workflows/ci.yml`**
@@ -277,8 +277,8 @@ docker compose up -d
 Interface : http://localhost:9090/targets
 
 ### Emplacement
-**Étape 8 CI** — démarré après le health check Docker (`docker compose` + `prometheus.ci.yml`).  
-Aussi en local via `monitoring/`.
+**Dernières étapes CI (11)** — après le build frontend.  
+Aussi en local via `monitoring/` (Docker Desktop démarré).
 
 ---
 
@@ -307,8 +307,13 @@ powershell -File charger-metriques.ps1
 ```
 
 ### Emplacement
-**Étape 8 CI** — avec Prometheus : health Grafana, datasource, dashboard `maboutique-jvm`  
-vérifiés ; artifact `monitoring-grafana-prometheus`.
+**Dernières étapes CI (11)** — health Grafana, datasource, dashboard `maboutique-jvm` ;  
+artifact `monitoring-grafana-prometheus`.
+
+**Liens locaux (après `docker compose up -d` dans `monitoring/`) :**
+- Grafana : http://127.0.0.1:3001 (admin / admin) — **pas** le port 3000
+- Prometheus : http://127.0.0.1:9090/targets
+- Script : `monitoring\start-monitoring.ps1`
 
 ---
 
@@ -322,10 +327,10 @@ vérifiés ; artifact `monitoring-grafana-prometheus`.
 | SpotBugs | SAST Java | Bugs / sécu code Java | 4 |
 | SonarCloud | Qualité / sécu | Dashboard + Quality Gate | 5 |
 | Docker | Conteneurs | Image app | 6–7 |
-| Prometheus | Monitoring | Collecte métriques | 8 (CI + local) |
-| Grafana | Dashboards | Visualisation JVM/HTTP | 8 (CI + local) |
-| Trivy | SCA image | CVE | 9 (après image) |
-| Docker Hub | Registry | Publier image | 10 (optionnel) |
+| Trivy | SCA image | CVE | 8 (après image) |
+| Docker Hub | Registry | Publier image | 9 (optionnel) |
+| Prometheus | Monitoring | Collecte métriques | **10 (après push)** + local |
+| Grafana | Dashboards | Visualisation JVM/HTTP | **10 (après push)** + local |
 | npm / Vite | Build front | Front compile | 11 |
 | Actuator | Métriques | Health + Prometheus | Runtime / health CI |
 

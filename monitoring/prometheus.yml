@@ -7,6 +7,7 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
+  # Backend local (Actuator) — port TP habituel
   - job_name: "maboutique-backend"
     metrics_path: /actuator/prometheus
     scrape_interval: 5s

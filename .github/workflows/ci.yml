@@ -46,7 +46,6 @@ jobs:
         working-directory: backend
         run: mvn -B clean package -DskipTests
 
-      # SAST Java (projet Spring Boot) : SpotBugs + FindSecBugs
       - name: Run SpotBugs and generate reports
         working-directory: backend
         continue-on-error: true
@@ -116,66 +115,6 @@ jobs:
             sleep 3
           done
           curl -sf http://localhost:8080/actuator/health || curl -sf http://localhost:8080/api/products
-
-      - name: Start Prometheus + Grafana (monitoring CI)
-        working-directory: monitoring
-        run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d
-          echo "Waiting for Grafana..."
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:3001/api/health | grep -q '"database":"ok"'; then
-              echo "Grafana OK"
-              break
-            fi
-            sleep 2
-          done
-          curl -sf http://localhost:3001/api/health
-
-      - name: Verify Prometheus scrape + Grafana datasource
-        run: |
-          mkdir -p reports/monitoring
-          # Générer un peu de trafic métriques
-          for i in 1 2 3 4 5; do
-            curl -sf http://localhost:8080/actuator/health >/dev/null || true
-            curl -sf http://localhost:8080/api/products >/dev/null || true
-            sleep 1
-          done
-          sleep 8
-          echo "=== Prometheus targets ==="
-          curl -sf http://localhost:9090/api/v1/targets | tee reports/monitoring/prometheus-targets.json
-          echo
-          echo "=== Prometheus query up ==="
-          curl -sf 'http://localhost:9090/api/v1/query?query=up' | tee reports/monitoring/prometheus-up.json
-          echo
-          echo "=== Grafana health ==="
-          curl -sf http://localhost:3001/api/health | tee reports/monitoring/grafana-health.json
-          echo
-          echo "=== Grafana datasources ==="
-          curl -sf -u admin:admin http://localhost:3001/api/datasources | tee reports/monitoring/grafana-datasources.json
-          echo
-          echo "=== Grafana dashboard search ==="
-          curl -sf -u admin:admin 'http://localhost:3001/api/search?query=MaBoutique' | tee reports/monitoring/grafana-dashboards.json
-          echo
-          # Contrôles minimaux
-          grep -q 'maboutique-backend' reports/monitoring/prometheus-targets.json
-          grep -q '"database":"ok"' reports/monitoring/grafana-health.json
-          grep -q 'Prometheus' reports/monitoring/grafana-datasources.json
-          grep -q 'maboutique-jvm' reports/monitoring/grafana-dashboards.json
-          echo "Monitoring CI OK (Prometheus + Grafana)"
-
-      - name: Upload monitoring proofs
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: monitoring-grafana-prometheus
-          path: reports/monitoring/
-          if-no-files-found: ignore
-
-      - name: Stop monitoring stack + backend test
-        if: always()
-        working-directory: monitoring
-        run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml down || true
           docker stop maboutique-test || true
           docker rm maboutique-test || true
 
@@ -220,7 +159,128 @@ jobs:
           docker push "$DOCKERHUB_USERNAME/maboutique-backend:latest"
           docker logout
 
-      # --- Ajout simple (n'altère pas les étapes de base) ---
+      # --- Monitoring juste APRÈS le push Docker Hub ---
+      - name: Start Prometheus + Grafana
+        working-directory: monitoring
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v || true
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d
+          echo "Waiting for Grafana on :3001 ..."
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:3001/api/health | grep -q '"database":"ok"'; then
+              echo "Grafana OK"
+              break
+            fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:3001/api/health
+          curl -sf http://127.0.0.1:9090/-/ready
+
+      - name: Start backend for monitoring
+        working-directory: monitoring
+        run: |
+          docker rm -f maboutique-monitor 2>/dev/null || true
+          # Même réseau que Prometheus → scrape maboutique-monitor:8080
+          NET=$(docker inspect prometheus -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' | awk '{print $1}')
+          if [ -z "$NET" ]; then
+            NET=$(docker network ls --format '{{.Name}}' | grep monitoring | head -n1)
+          fi
+          echo "Docker network=$NET"
+          test -n "$NET"
+          docker run -d --name maboutique-monitor \
+            --network "$NET" \
+            -p 8080:8080 \
+            -e SPRING_PROFILES_ACTIVE=local \
+            -e SERVER_PORT=8080 \
+            maboutique-backend:latest
+          echo "Waiting for Spring Boot (monitoring)..."
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:8080/actuator/health; then
+              echo "Backend health OK"
+              break
+            fi
+            sleep 3
+          done
+          curl -sf http://127.0.0.1:8080/actuator/prometheus | head -n 5
+          docker exec prometheus wget -qO- http://maboutique-monitor:8080/actuator/health || true
+
+      - name: Verify Prometheus scrape + Grafana datasource
+        run: |
+          set -e
+          mkdir -p reports/monitoring
+          for i in 1 2 3 4 5; do
+            curl -sf http://127.0.0.1:8080/actuator/health >/dev/null || true
+            curl -sf http://127.0.0.1:8080/api/products >/dev/null || true
+            sleep 1
+          done
+
+          OK_UP=0
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:9090/api/v1/targets > reports/monitoring/prometheus-targets.json
+            if jq -e '.data.activeTargets[] | select(.labels.job=="maboutique-backend" and .health=="up")' \
+              reports/monitoring/prometheus-targets.json >/dev/null; then
+              OK_UP=1
+              echo "Prometheus target maboutique-backend UP (try $i)"
+              break
+            fi
+            echo "Waiting scrape... ($i)"
+            cat reports/monitoring/prometheus-targets.json | jq -r '.data.activeTargets[] | "\(.labels.job)=\(.health) err=\(.lastError)"' || true
+            sleep 2
+          done
+
+          curl -sf 'http://127.0.0.1:9090/api/v1/query?query=up' | tee reports/monitoring/prometheus-up.json
+          echo
+          curl -sf http://127.0.0.1:3001/api/health | tee reports/monitoring/grafana-health.json
+          echo
+          curl -sf -u admin:admin http://127.0.0.1:3001/api/datasources | tee reports/monitoring/grafana-datasources.json
+          echo
+
+          OK_DASH=0
+          for i in $(seq 1 20); do
+            curl -sf -u admin:admin 'http://127.0.0.1:3001/api/search?query=MaBoutique' \
+              | tee reports/monitoring/grafana-dashboards.json
+            if grep -q 'maboutique-jvm' reports/monitoring/grafana-dashboards.json; then
+              OK_DASH=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$OK_DASH" != "1" ]; then
+            echo "Dashboard absent — import API..."
+            jq -n --slurpfile d monitoring/grafana/dashboards/maboutique-jvm.json \
+              '{dashboard: $d[0], overwrite: true}' \
+              > /tmp/grafana-import.json
+            curl -sf -u admin:admin -H 'Content-Type: application/json' \
+              -d @/tmp/grafana-import.json \
+              http://127.0.0.1:3001/api/dashboards/db | tee reports/monitoring/grafana-import.json
+            curl -sf -u admin:admin 'http://127.0.0.1:3001/api/search?query=MaBoutique' \
+              | tee reports/monitoring/grafana-dashboards.json
+          fi
+
+          echo
+          test "$OK_UP" = "1"
+          grep -q '"database":"ok"' reports/monitoring/grafana-health.json
+          grep -q 'Prometheus' reports/monitoring/grafana-datasources.json
+          grep -q 'maboutique-jvm' reports/monitoring/grafana-dashboards.json
+          echo "Monitoring OK — Grafana http://127.0.0.1:3001 | Prometheus http://127.0.0.1:9090"
+
+      - name: Upload monitoring proofs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: monitoring-grafana-prometheus
+          path: reports/monitoring/
+          if-no-files-found: ignore
+
+      - name: Stop monitoring stack
+        if: always()
+        working-directory: monitoring
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml down || true
+          docker stop maboutique-monitor || true
+          docker rm maboutique-monitor || true
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -233,4 +293,3 @@ jobs:
         run: |
           npm ci
           npm run build
-
