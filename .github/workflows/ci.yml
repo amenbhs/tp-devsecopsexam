@@ -225,8 +225,7 @@ jobs:
               break
             fi
             echo "Waiting scrape... ($i)"
-            python3 -c 'import json;d=json.load(open("reports/monitoring/prometheus-targets.json"));
-[print("%s=%s err=%s"%(t.get("labels",{}).get("job"),t.get("health"),t.get("lastError"))) for t in d.get("data",{}).get("activeTargets",[])]' || true
+            python3 -c 'import json;d=json.load(open("reports/monitoring/prometheus-targets.json"));[print("%s=%s err=%s"%(t.get("labels",{}).get("job"),t.get("health"),t.get("lastError"))) for t in d.get("data",{}).get("activeTargets",[])]' || true
             sleep 2
           done
 
