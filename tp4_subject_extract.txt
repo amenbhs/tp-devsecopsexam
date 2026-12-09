@@ -1,0 +1,917 @@
+
+===== PAGE 1 =====
+EPI Sousse– Semestre 1  2026/2027 
+Parcours: CyberSécurité 
+Niveau : 5A 
+Virtual Private Network (VPN) 
+TP n°4 & 5 : Accès au LAN, WireGuard et IPsec 
+ENSEIGNANTE: EMNA FEKIH 
+E V A L U A T I O N :     C E M O D U L E S E R A É V A L U É P A R U N C O N T R Ô L E C O N T I N U  E T U N E X A M E N T P ( 1 0 0 % T P ) 
+
+===== PAGE 2 =====
+VPN --- EMNA FEKIH 
+Vue d’ensemble : TP4 et TP5 
+TP4 – Routage et accès au LAN distant 
+TP5 – WireGuard, IPsec et comparaison 
+Cadre 
+En classe, 3 h, avec l’enseignante 
+À la maison, en autonomie (environ 3 h 40) 
+VM actives 
+4 : VPN-SERVER, VPN-CLIENT, SERVEUR-LAN, CLIENT-
+LAN 
+2 : VPN-SERVER et VPN-CLIENT 
+Technologie 
+OpenVPN (suite du TP3) 
+WireGuard et IPsec, comparés à OpenVPN 
+Compétence visée 
+Configurer et contrôler l’accès à un réseau distant à 
+travers le VPN 
+Comparer, au niveau conceptuel et pratique, 
+plusieurs technologies VPN 
+Livrable 
+Dépôt 1 : fiche de preuves (PDF) 
+Dépôt 2 : rapport, configurations et captures (zip) 
+Délai 
+Fin de séance, au plus tard sous 24 h 
+Une semaine après la séance du TP4 
+Barème 
+20 points, noté séparément 
+20 points, noté séparément 
+Les deux TP forment un seul parcours : le TP4 apprend à donner un accès contrôlé à un LAN, le TP5 compare les technologies capables de 
+porter cet accès. 
+2 
+
+===== PAGE 3 =====
+VPN --- EMNA FEKIH 
+Objectifs du TP 4 : 
+À la fin de ce TP, l’étudiant sera capable de : 
+▪
+expliquer pourquoi un client VPN n’atteint pas le 
+LAN distant sans route, sans forwarding et sans 
+chemin de retour ; 
+▪
+pousser une route au client OpenVPN et vérifier 
+la table de routage obtenue ; 
+▪
+activer le forwarding sur la passerelle et le 
+rendre durable après redémarrage ; 
+▪
+comparer route retour et NAT 
+(MASQUERADE) selon ce que voit la machine 
+du LAN ; 
+▪
+restreindre l’accès : le client VPN n’atteint que 
+SERVEUR-LAN:8080 (chaîne FORWARD) ; 
+▪
+comparer split tunnel et full tunnel à partir des 
+routes et des captures ; 
+▪
+diagnostiquer deux pannes avec une grille de 
+couches ; 
+▪
+livrer un script qui vérifie automatiquement le 
+VPN et l’accès au LAN. 
+3 
+
+===== PAGE 4 =====
+VPN --- EMNA FEKIH 
+Environnement Pédagogique – Architecture du TP 
+Dans ce TP, nous activons les 4 VM : les 2 VM du TP3 et les 2 machines du LAN-DISTANT. 
+Configuration réseau Virtualbox 
+VPN-SERVER (3 adaptateurs) 
+▪ Adaptateur 1 : NAT (installation, mises à jour) 
+▪ Adaptateur 2 : Réseau interne VPN-WAN 
+▪ Adaptateur 3 : Réseau interne LAN-DISTANT 
+VPN-CLIENT : inchangé (NAT + VPN-WAN) 
+SERVEUR-LAN et CLIENT-LAN 
+▪ Adaptateur 1 seulement : Réseau interne LAN-DISTANT 
+▪ Pas de NAT : ces machines n’ont pas Internet 
+Attention : le nom LAN-DISTANT doit être exactement le même sur les 
+trois VM. 
+ [ Réseau VPN-WAN : 192.168.100.0/24 ] 
+        |                      | 
+    (enp0s8)               (enp0s8) 
++--------------+       +--------------+ 
+|  VPN-CLIENT  |       |  VPN-SERVER  | 
+|    Ubuntu    |       |    Ubuntu    | 
+|  .100.20/24  |       |  .100.10/24  | 
++--------------+       +------+-------+ 
+                              | (enp0s9) .50.1/24 
+ [ Réseau LAN-DISTANT : 192.168.50.0/24 ] 
+        |                      | 
+  +------------+         +------------+ 
+  | SERVEUR-LAN|         | CLIENT-LAN | 
+  |  .50.10/24 |         |  .50.20/24 | 
+  +------------+         +------------+ 
+A vérifier ? Outils installés AVANT la séance : 
+VPN-SERVER : iptables, iptables-persistent, tcpdump, curl 
+SERVEUR-LAN et CLIENT-LAN : python3, tcpdump, curl, iproute2 
+4 
+
+===== PAGE 5 =====
+VPN --- EMNA FEKIH 
+Environnement Pédagogique – Architecture du TP 
+Remarque : le réseau 10.8.0.0/24 reste le réseau VPN logique (tun0), monté au TP2. Le LAN-DISTANT, lui, est porté par de vraies 
+cartes VirtualBox. 
+Plan d’adressage 
+Machine 
+Interface 
+Réseau 
+Adresse IP / Masque 
+Rôle 
+VPN-SERVER 
+NAT 
+NAT 
+DHCP 
+Accès Internet / mises à jour 
+VPN-SERVER 
+enp0s8 
+VPN-WAN 
+192.168.100.10/24 
+Transport du tunnel 
+VPN-SERVER 
+tun0 
+VPN logique 
+10.8.0.1/24 
+Extrémité serveur du tunnel 
+VPN-SERVER 
+enp0s9 
+LAN-DISTANT 
+192.168.50.1/24 
+Passerelle vers le LAN 
+VPN-CLIENT 
+NAT 
+NAT 
+DHCP 
+Accès Internet 
+VPN-CLIENT 
+enp0s8 
+VPN-WAN 
+192.168.100.20/24 
+Client distant / administrateur 
+VPN-CLIENT 
+tun0 
+VPN logique 
+10.8.0.2/24 
+Extrémité client du tunnel 
+SERVEUR-LAN 
+enp0s3 
+LAN-DISTANT 
+192.168.50.10/24 
+Ressource à atteindre (cible) 
+CLIENT-LAN 
+enp0s3 
+LAN-DISTANT 
+192.168.50.20/24 
+Machine à protéger 
+Les deux machines du LAN n’ont volontairement aucune passerelle par défaut : c’est l’objet du niveau 1. 
+5 
+
+===== PAGE 6 =====
+VPN --- EMNA FEKIH 
+Architecture 
+      TUNNEL VPN : 10.8.0.0/24 
++--------------+ <=========> +--------------+ 
+|  VPN-CLIENT  |   chiffré   |  VPN-SERVER  | 
+| tun0 10.8.0.2|             | tun0 10.8.0.1| 
++--------------+             +------+-------+ 
+                                    | enp0s9 
+                                    | 192.168.50.1 
+   [ LAN-DISTANT : 192.168.50.0/24 ] 
+          |                    | 
+   +--------------+     +--------------+ 
+   |  SERVEUR-LAN |     |  CLIENT-LAN  | 
+   | 192.168.50.10|     | 192.168.50.20| 
+   |  cible :8080 |     |  interdit    | 
+   +--------------+     +--------------+ 
+Le TP4 reprend le tunnel du TP3 et y ajoute le LAN-
+DISTANT : les 4 VM sont actives. La mission : donner 
+à l’administrateur un accès contrôlé à SERVEUR-LAN, 
+et à lui seul. 
+▪ Rappel : le réseau de transport (192.168.100.0/24) 
+porte réellement les paquets ; 10.8.0.0/24 est logique ; 
+192.168.50.0/24 est un vrai réseau, mais invisible du 
+client tant qu’aucune route n’existe. 
+▪ Règle d’or : sauvegardez avant toute modification 
+(sudo cp fichier fichier.bak). 
+▪ Conseil : instantané VirtualBox des 4 VM nommé 
+TP4-depart, puis un second après le niveau 1. 
+▪ Tout au long du TP, ajoutez vos valeurs : le jeton du 
+LAN doit contenir votre nom. 
+6 
+
+===== PAGE 7 =====
+VPN --- EMNA FEKIH 
+Déroulement de la séance (3 h) 
+Niveau 
+Contenu 
+Durée 
+VM actives 
+0 
+Checkpoint : tunnel sain, LAN joignable depuis le 
+serveur 
+10 min 
+4 
+1 
+Le ping qui part mais ne revient pas : route, 
+forwarding, retour 
+45 min 
+4 
+2 
+Contrôle d’accès : politique FORWARD 
+35 min 
+4 
+3 
+Split tunnel contre full tunnel 
+25 min 
+4 
+4 
+Diagnostiquer deux pannes (binôme) 
+30 min 
+4 
+5 
+Mission finale : persistance, script de contrôle 
+25 min 
+4 
+– 
+Validation orale de E1 et E2 avec l’enseignante 
+10 min 
+– 
+Dépôt 1 – fiche de preuves du TP4 
+  
+▪ Remise à la fin de la séance, au plus 
+tard sous 24 h. 
+▪ Un seul PDF : 
+TP4_NOM_Prenom.pdf. 
+▪ Contenu détaillé en fin de support. 
+  
+Le TP5 (WireGuard, IPsec, comparaison) se 
+fait à la maison et fait l’objet du Dépôt 2. 
+7 
+
+===== PAGE 8 =====
+VPN --- EMNA FEKIH 
+Niveau 0 — Checkpoint : héritage du TP3 
+☞ Manipulations 
+Objectif : démarrer sur un tunnel sain, avec les 4 VM 
+allumées. Aucune modification n’est autorisée à ce niveau : 
+vous observez seulement. 
+Manipulation 0.1 – État du tunnel et du LAN 
+Sur VPN-SERVER : 
+systemctl is-active openvpn-server@server 
+ip -br addr show tun0 ; ip -br addr show enp0s9 
+ping -c 2 192.168.50.10 
+Sur VPN-CLIENT : 
+systemctl is-active openvpn-client@client ; ping -c 3 10.8.0.1 
+Sur SERVEUR-LAN : 
+ip -br addr show enp0s3 ; ip route 
+Relevez vos résultats : 
+Vérification 
+VPN-SERVER 
+VPN-CLIENT 
+SERVEUR-
+LAN 
+Service (active attendu) 
+– 
+Adresse de tun0 
+– 
+Ping 192.168.50.10 (perte %) 
+– 
+– 
+Route par défaut (via ?) 
+– 
+Manipulation 0.2 – Trois questions de rappel 
+1. Pourquoi vérifie-t-on le LAN depuis VPN-SERVER 
+avant de toucher au VPN ? 
+2. Quelle route VPN-CLIENT possède-t-il vers 
+192.168.50.0/24 ? Écrivez-la, ou notez son absence. 
+3. SERVEUR-LAN connaît-il le réseau 10.8.0.0/24 ? 
+Pourquoi est-ce important pour la suite ? 
+  
+Manipulation 0.3 – Votre prédiction (à écrire avant 
+de continuer) 
+Complétez, puis conservez votre réponse : vous la 
+confronterez à la réalité au niveau 1. 
+« Depuis VPN-CLIENT, je lance ping 
+192.168.50.10. Le paquet partira par l’interface 
+____, car ____. Je m’attends à (recevoir / ne pas 
+recevoir) une réponse, parce que ____. » 
+8 
+
+===== PAGE 9 =====
+VPN --- EMNA FEKIH 
+Niveau 1 — Le ping qui part mais ne revient pas 
+☞ Manipulations 
+Objectif : comprendre pourquoi un tunnel sain ne suffit 
+pas à joindre un LAN. Trois conditions : une route sur le 
+client, du forwarding sur la passerelle, un chemin de 
+retour pour les réponses. 
+Manipulation 1.1 – Constat (VPN-CLIENT) 
+ping -c 3 192.168.50.10 
+ip route get 192.168.50.10 
+4. Par quelle interface le paquet part-il ? Pourquoi le 
+tunnel n’est-il pas utilisé alors qu’il fonctionne ? 
+Comparez avec votre prédiction 0.3. 
+Manipulation 1.2 – Pousser la route au client (VPN-
+SERVER) 
+sudo cp /etc/openvpn/server/server.conf{,.bak1} 
+sudo nano /etc/openvpn/server/server.conf 
+Ajoutez la ligne : 
+push "route 192.168.50.0 255.255.255.0" 
+Redémarrez le serveur, puis le client (procédure du TP3). 
+Sur VPN-CLIENT : 
+ip route | grep 192.168.50 
+ping -c 3 192.168.50.10 
+5. Quelle ligne est apparue dans la table de routage du 
+client ? Qui l’a installée, et via quelle adresse ? 
+6. Le ping fonctionne-t-il maintenant ? Que reste-t-il à 
+vérifier côté serveur ? 
+9 
+
+===== PAGE 10 =====
+VPN --- EMNA FEKIH 
+Niveau 1 — Où le paquet s’arrête-t-il ? 
+☞ Manipulations 
+Manipulation 1.3 – Deux points d’observation (VPN-
+SERVER) 
+Ouvrez deux terminaux sur VPN-SERVER : 
+sudo tcpdump -i tun0 -nn icmp        # terminal A 
+sudo tcpdump -i enp0s9 -nn icmp      # terminal B 
+Sur VPN-CLIENT, lancez : ping -c 3 192.168.50.10 
+Relevez ce que voit chaque terminal avec ip_forward = 0 : 
+sysctl net.ipv4.ip_forward 
+Puis activez le forwarding et rejouez le ping : 
+sudo sysctl -w net.ipv4.ip_forward=1 
+Sur SERVEUR-LAN, ouvrez aussi : sudo tcpdump -i 
+enp0s3 -nn icmp 
+Étape 
+A : tun0 
+B : enp0s9 
+SERVEUR-LAN 
+ip_forward = 
+0 
+ip_forward = 
+1 
+Notez pour chaque case : requêtes vues ? réponses vues ? adresse source 
+? 
+7. Pourquoi un serveur Linux a-t-il ip_forward = 0 par 
+défaut ? 
+8. Avec le forwarding actif, les requêtes arrivent sur 
+SERVEUR-LAN mais aucune réponse ne revient. 
+Pourquoi ? Vérifiez avec ip route get 10.8.0.2 sur 
+SERVEUR-LAN. 
+10 
+
+===== PAGE 11 =====
+VPN --- EMNA FEKIH 
+Niveau 1 — Deux façons de faire revenir la réponse 
+☞ Manipulations 
+Manipulation 1.4 – Solution A : une route retour 
+(SERVEUR-LAN) 
+sudo ip route add 10.8.0.0/24 via ____ 
+Pingez depuis le client, capturez sur SERVEUR-LAN : 
+quelle adresse source apparaît ? Puis supprimez la route : 
+sudo ip route del 10.8.0.0/24 
+Manipulation 1.5 – Solution B : MASQUERADE 
+(VPN-SERVER) 
+sudo iptables -t nat -A POSTROUTING -s ____ -o ____ -j 
+MASQUERADE 
+Testez, recapturez sur SERVEUR-LAN, puis lisez les 
+compteurs : 
+sudo iptables -t nat -L POSTROUTING -n -v 
+Critère 
+A : route retour 
+B : MASQUERADE 
+Machine à configurer 
+Adresse source vue par 
+SERVEUR-LAN 
+Le journal du LAN 
+identifie-t-il le client VPN ? 
+Avec 10 machines de plus 
+dans le LAN 
+9. Quelle solution choisiriez-vous en production ? 
+Justifiez. 
+10. Rappel TP1 : l’adresse IP source est-elle une preuve 
+d’authentification ? Que perd-on avec B ? 
+Pour la suite : tout le monde garde B et supprime la 
+route retour. 
+11 
+
+===== PAGE 12 =====
+VPN --- EMNA FEKIH 
+Niveau 1 — Synthèse : le voyage d’un ping vers le LAN 
+☞ Manipulations 
+11. Classez dans l’ordre les huit étapes d’un ping 192.168.50.10 
+envoyé par le client (solution B), de l’application jusqu’à la 
+réponse : 
+(a) le noyau du serveur route le paquet de tun0 vers enp0s9 ; (b) 
+OpenVPN serveur déchiffre le paquet UDP et l’injecte dans tun0 ; 
+(c) la table de routage du client choisit tun0 ; (d) SERVEUR-LAN 
+répond à 192.168.50.1 ; (e) netfilter remplace la source 10.8.0.2 
+par 192.168.50.1 ; (f) le serveur rétablit 10.8.0.2 comme 
+destination et renvoie la réponse dans tun0, chiffrée ; (g) ping crée 
+un paquet ICMP vers 192.168.50.10 ; (h) OpenVPN client chiffre 
+le paquet et l’envoie en UDP/1194 sur enp0s8. 
+12. Où s’applique le mot encapsulation dans ce trajet ? Où 
+s’applique la traduction d’adresses ? Ne les confondez pas. 
+État de référence à la fin du niveau 1 
+▪ net.ipv4.ip_forward = 1 
+▪ route 192.168.50.0/24 poussée au client 
+▪ MASQUERADE de 10.8.0.0/24 sur enp0s9 
+▪ aucune route retour sur SERVEUR-LAN 
+Vérifiez ces quatre points, puis prenez l’instantané TP4-
+niveau1. 
+12 
+
+===== PAGE 13 =====
+VPN --- EMNA FEKIH 
+Niveau 2 — Contrôle d’accès : qui peut atteindre quoi ? 
+☞ Manipulations 
+Objectif : l’administrateur distant ne doit atteindre que 
+SERVEUR-LAN:8080, jamais CLIENT-LAN. 
+Manipulation 2.1 – Deux services dans le LAN 
+Sur SERVEUR-LAN : 
+sudo mkdir -p /var/www/admin_lan ; cd 
+/var/www/admin_lan 
+echo "LAN_TOKEN=SERVEUR_LAN_NOM" | sudo tee 
+token_lan.txt 
+python3 -m http.server 8080 --bind 192.168.50.10 
+Sur CLIENT-LAN : même chose avec 
+CLIENT_LAN_NOM et --bind 192.168.50.20. 
+Remplacez NOM par votre nom. 
+Sur VPN-CLIENT, avant toute règle : 
+curl --max-time 3 http://192.168.50.10:8080/token_lan.txt 
+curl --max-time 3 http://192.168.50.20:8080/token_lan.txt 
+13. Que constatez-vous ? Quel risque si le poste de 
+l’administrateur est compromis ? 
+Manipulation 2.2 – Politique FORWARD (VPN-
+SERVER) 
+sudo iptables -A FORWARD -i ____ -o enp0s9 -d 
+192.168.50.10 -p tcp --dport ____ -j ACCEPT 
+sudo iptables -A FORWARD -i enp0s9 -o ____ -m 
+conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 
+sudo iptables -P FORWARD DROP 
+Ajoutez les règles avant de passer la politique en DROP, et gardez un 
+ping continu pour voir l’effet. 
+13 
+
+===== PAGE 14 =====
+VPN --- EMNA FEKIH 
+Niveau 2 — Vérifier la politique 
+☞ Manipulations 
+Manipulation 2.3 – Tests depuis VPN-CLIENT 
+Relevez aussi les compteurs : sudo iptables -L FORWARD -n -v --line-
+numbers 
+Test 
+Attendu 
+Observé 
+Compteur 
+curl SERVEUR-LAN:8080 
+jeton 
+curl CLIENT-LAN:8080 
+timeout 
+ping 192.168.50.10 
+aucune 
+réponse 
+ping 10.8.0.1 (le serveur) 
+réponse 
+14. Pourquoi ping 10.8.0.1 fonctionne-t-il alors que 
+FORWARD est en DROP ? Indice : quelle chaîne 
+traite un paquet destiné à la machine elle-même ? 
+15. Supprimez la règle 2 (sudo iptables -D FORWARD 
+2) : que devient curl vers SERVEUR-LAN ? Pourquoi 
+? Rétablissez-la. 
+16. Remplacez DROP par REJECT pour CLIENT-
+LAN : quelle différence côté client (délai, message) ? 
+Que choisir sur un pare-feu exposé ? 
+14 
+
+===== PAGE 15 =====
+VPN --- EMNA FEKIH 
+Niveau 3 — Split tunnel et full tunnel 
+☞ Manipulations 
+Objectif : comparer les deux politiques de routage du 
+client (TP1, diapo 11) avec la table de routage et des 
+captures. 
+Manipulation 3.1 – Référence : split tunnel (VPN-
+CLIENT) 
+ip route 
+ip route get 1.1.1.1 
+ip route get 192.168.50.10 
+Manipulation 3.2 – Passer en full tunnel 
+Sur VPN-SERVER : sauvegarde, puis ajout dans 
+server.conf : 
+sudo cp /etc/openvpn/server/server.conf{,.bak3} 
+push "redirect-gateway def1" 
+Redémarrez serveur, puis client. Sur VPN-CLIENT, 
+relevez : 
+ip route ; ip route get 1.1.1.1 ; ip route get 192.168.100.10 
+17. Quelles routes ont été ajoutées ? Pourquoi deux 
+routes /1 plutôt que le remplacement de la route par 
+défaut ? 
+18. Pourquoi la route vers 192.168.100.10 doit-elle rester 
+hors du tunnel ? 
+Manipulation 3.3 – Prédiction, puis test 
+« Depuis VPN-CLIENT, ping 1.1.1.1 va (réussir / 
+échouer), car ____. » 
+ping -c 3 1.1.1.1                       # client 
+sudo tcpdump -i tun0 -nn icmp   # serveur 
+19. Où les paquets s’arrêtent-ils ? Quels deux éléments 
+manquent sur VPN-SERVER ? 
+15 
+
+===== PAGE 16 =====
+VPN --- EMNA FEKIH 
+Niveau 3 — Faire sortir Internet, puis comparer 
+☞ Manipulations 
+Manipulation 3.4 – Trafic Internet via le serveur 
+(VPN-SERVER) 
+sudo iptables -A FORWARD -i tun0 -o enp0s3 -j ACCEPT 
+sudo iptables -A FORWARD -i enp0s3 -o tun0 -m conntrack 
+--ctstate ____ -j ACCEPT 
+sudo iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o 
+enp0s3 -j MASQUERADE 
+Vérifiez le nom de l’interface NAT : ip route | grep default. Sans 
+Internet en salle, observez seulement les requêtes entrantes sur tun0. 
+Retour à l’état de référence : restaurez server.conf.bak3, 
+redémarrez serveur puis client, et supprimez les trois 
+règles ajoutées (iptables -D). 
+20. Quel mode recommandez-vous pour un administrateur 
+sur un Wi-Fi public ? pour un employé qui regarde des 
+vidéos ? Justifiez. 
+Rubrique (fiche full 
+tunnel) 
+Votre réponse 
+Hypothèse (écrite avant 
+le test) 
+Modification faite 
+(fichier, ligne avant, ligne 
+après) 
+Commande de test 
+Observation (copie de la 
+sortie utile) 
+Hypothèse confirmée ou 
+infirmée ? Pourquoi ? 
+Mode 
+ip route get 1.1.1.1 
+Internet vu sur le serveur ? 
+Split 
+Full 
+16 
+
+===== PAGE 17 =====
+VPN --- EMNA FEKIH 
+Niveau 4 — Diagnostiquer deux pannes 
+☞ Manipulations 
+Objectif : retrouver la cause d’une panne 
+avec une méthode, pas en essayant des 
+commandes au hasard. P1 est la plus facile, 
+P2 la plus difficile. 
+Organisation en binôme. A injecte P1 sur 
+les VM de B, qui diagnostique sans voir la 
+fiche d’injection ; puis B injecte P2 chez A. 
+Seul(e) : injectez, fermez la fiche, utilisez 
+seulement la grille. 
+Avant chaque injection : curl vers 
+SERVEUR-LAN:8080 renvoie le jeton et les 
+fichiers .bak existent. 
+La grille : six couches, de bas en haut. 
+Arrêtez-vous à la première qui échoue. 
+Étape 
+Question 
+Commandes utiles 
+Si ça échoue, la 
+panne est plutôt… 
+1. Tunnel 
+VPN-CLIENT joint-il 
+10.8.0.1 ? 
+ping -c 3 10.8.0.1 ; ip -br addr 
+show tun0 
+dans le service 
+OpenVPN (grille du 
+TP3) 
+2. Route 
+cliente 
+Le client envoie-t-il 
+vers tun0 ? 
+ip route get 192.168.50.10 
+dans la route poussée 
+(push) 
+3. Forwarding 
+Le serveur transmet-
+il entre ses 
+interfaces ? 
+sysctl net.ipv4.ip_forward 
+dans le noyau du 
+serveur 
+4. Sortie LAN 
+Le paquet sort-il sur 
+enp0s9, avec quelle 
+source ? 
+sudo tcpdump -i enp0s9 -nn 
+icmp 
+dans le NAT ou le 
+filtrage 
+5. Retour 
+SERVEUR-LAN 
+répond-il, et à qui ? 
+tcpdump -i enp0s3 -nn (sur 
+SERVEUR-LAN) ; ip route get 
+10.8.0.2 
+dans l’absence de 
+MASQUERADE ou de 
+route retour 
+6. Filtrage 
+Quelle règle compte 
+les paquets ? 
+sudo iptables -L FORWARD -n 
+-v ; sudo iptables -t nat -L -n -v 
+dans une règle trop 
+stricte 
+17 
+
+===== PAGE 18 =====
+VPN --- EMNA FEKIH 
+Niveau 4 — Fiches d’injection (à ne lire que pour injecter) 
+☞ Manipulations 
+Panne P1 – le forwarding est coupé (facile) 
+Injection sur VPN-SERVER : 
+sudo sysctl -w net.ipv4.ip_forward=0 
+Restauration : 
+sudo sysctl -w net.ipv4.ip_forward=1 
+Panne P2 – le MASQUERADE a disparu (difficile) 
+Injection sur VPN-SERVER : 
+sudo iptables -t nat -D POSTROUTING -s 10.8.0.0/24 -o 
+enp0s9 -j MASQUERADE 
+Restauration : même commande avec -A au lieu de -D. 
+Panne 
+Symptôme observé 
+Couche en échec 
+Preuve (commande + sortie) 
+Cause 
+Correction 
+P1 
+P2 
+21. Pour chaque panne, quelle commande a permis de trancher, et en combien de temps ? 
+22. Pourquoi capturer des deux côtés du serveur (tun0 et enp0s9) localise-t-il mieux la panne qu’un simple ping ? 
+18 
+
+===== PAGE 19 =====
+VPN --- EMNA FEKIH 
+Niveau 5 — Mission Finale 
+☞ Manipulations 
+Contexte 
+La direction technique de l’EPI Sousse veut qu’un administrateur distant consulte le panneau d’administration du LAN 
+(SERVEUR-LAN:8080) uniquement à travers le tunnel, sans ouvrir le reste du réseau, avec une configuration qui survit à 
+un redémarrage et un outil de contrôle simple. Ici, aucune commande n’est donnée : vous recevez des exigences et des 
+critères de validation. 
+Exigences 
+N° 
+Exigence 
+Preuve à fournir 
+E1 
+Depuis VPN-CLIENT, curl http://192.168.50.10:8080/token_lan.txt renvoie le jeton 
+portant votre nom. 
+Sortie de la commande 
+E2 
+Depuis VPN-CLIENT, CLIENT-LAN est inaccessible (ping et curl :8080) alors que SERVEUR-
+LAN reste joignable. 
+Sorties des commandes et iptables -L FORWARD -
+n -v 
+E3 
+Après sudo reboot de VPN-SERVER, forwarding, NAT et filtrage sont rétablis seuls, une 
+fois le tunnel établi. 
+sysctl net.ipv4.ip_forward, iptables -S, systemctl 
+status 
+E4 
+Une capture sur SERVEUR-LAN montre l’adresse source des requêtes de l’administrateur 
+: expliquez ce qu’elle révèle et ce qu’elle cache. 
+Commande tcpdump, sortie et trois lignes 
+d’analyse 
+E5 
+Un script check_vpn_lan.sh sur VPN-CLIENT contrôle le VPN et l’accès au LAN, et renvoie 
+un code de sortie utilisable. 
+Sorties du script en état sain, puis avec une 
+panne injectée 
+19 
+
+===== PAGE 20 =====
+VPN --- EMNA FEKIH 
+Niveau 5 — Persistance et traçabilité 
+☞ Manipulations 
+Partie 5.1 – Rendre le forwarding durable (E3) 
+Créez un fichier dans /etc/sysctl.d/ qui active 
+net.ipv4.ip_forward, puis appliquez-le : 
+sudo nano /etc/sysctl.d/99-vpn-forward.conf 
+sudo sysctl --system 
+Partie 5.2 – Rendre le filtrage durable (E3) 
+sudo netfilter-persistent save 
+sudo systemctl is-enabled netfilter-persistent 
+sudo reboot 
+Après le redémarrage, vérifiez le tunnel, puis E1 et E2. 
+23. Quelle différence entre sysctl -w et un fichier de 
+/etc/sysctl.d/ ? 
+24. Où netfilter-persistent enregistre-t-il les règles ? Indice : 
+/etc/iptables/. 
+25. Pourquoi une règle avec -i tun0 peut-elle être chargée 
+avant que tun0 existe ? Comparez avec le --bind 10.8.0.1 du 
+TP3. 
+Partie 5.3 – Ce que voit SERVEUR-LAN (E4) 
+Sur SERVEUR-LAN, pendant un curl lancé depuis le 
+client : 
+sudo tcpdump -i enp0s3 -nn -c 10 'tcp port 8080' 
+Indiquez dans le rapport la commande, la sortie et votre 
+analyse. 
+26. Quelle adresse source apparaît ? Quelle information 
+l’administrateur du LAN a-t-il perdue ? 
+27. Proposez deux moyens de la retrouver. Indices : 
+journaux du serveur VPN, journalisation iptables (cible 
+LOG). 
+28. Tous les clients VPN partagent-ils les mêmes droits 
+dans votre politique FORWARD ? Quelle limite en 
+découle ? 
+20 
+
+===== PAGE 21 =====
+VPN --- EMNA FEKIH 
+Niveau 5 — Le script de contrôle check_vpn_lan.sh 
+☞ Manipulations 
+Partie 5.4 – Le script check_vpn_lan.sh (E5) 
+Sur VPN-CLIENT, créez ce script. Les quatre 
+premières vérifications sont écrites ; complétez les 
+deux dernières. 
+Validation : chmod +x check_vpn_lan.sh ; 
+./check_vpn_lan.sh ; echo "code=$?" doit donner 
+six lignes OK et code=0. 
+Injectez ensuite la panne P1 du niveau 4 et relancez 
+le script. 
+29. Quelles lignes passent à KO ? Quel code de 
+sortie obtenez-vous ? 
+30. Quelle ligne révèle le plus précisément la panne 
+? 
+31. Pourquoi la ligne 5 reste-t-elle OK alors que le 
+réseau est en panne ? Que faudrait-il ajouter pour 
+distinguer « refusé par la politique » de « réseau 
+cassé » ? 
+#!/bin/bash 
+# check_vpn_lan.sh : santé du VPN et accès au LAN 
+SERVICE="openvpn-client@client" 
+SRV_LAN="192.168.50.10" 
+OTHER_LAN="192.168.50.20" 
+FAIL=0 
+ok() { echo "[ OK ] $1"; } 
+ko() { echo "[ KO ] $1"; FAIL=1; } 
+ 
+# 1. Service actif ? 
+systemctl is-active --quiet "$SERVICE" \ 
+  && ok "service $SERVICE actif" || ko "service inactif" 
+ 
+# 2. tun0 porte une adresse en 10.8.0.x ? 
+ip -4 -br addr show tun0 2>/dev/null | grep -q '10\.8\.0\.' \ 
+  && ok "tun0 configurée" || ko "tun0 absente" 
+ 
+# 3. La route vers le LAN passe par tun0 ? 
+ip route get "$SRV_LAN" 2>/dev/null | grep -q 'dev tun0' \ 
+  && ok "route LAN via tun0" || ko "route LAN hors tunnel" 
+ 
+# 4. Le panneau SERVEUR-LAN répond via le tunnel ? 
+curl -s --max-time 3 "http://$SRV_LAN:8080/token_lan.txt" \ 
+  | grep -q LAN_TOKEN && ok "panneau LAN accessible" \ 
+  || ko "panneau LAN muet" 
+ 
+# 5. TODO : CLIENT-LAN doit être INACCESSIBLE 
+#    (curl --max-time 3 : un échec de curl est un succès) 
+ 
+# 6. TODO : Internet ne doit PAS passer par tun0 
+#    (ip route get 1.1.1.1 sans 'dev tun0' : split tunnel) 
+ 
+exit $FAIL 
+21 
+
+===== PAGE 22 =====
+VPN --- EMNA FEKIH 
+Critères de réussite et Dépôt 1 
+☞ Manipulations 
+Critères de réussite du niveau 5 : 
+✓E1 à E5 prouvées dans le rapport ; 
+✓la configuration fonctionne après redémarrage de VPN-
+SERVER ; 
+✓check_vpn_lan.sh renvoie code=0 dans l’état sain et code=1 
+après une panne ; 
+✓la conclusion répond aux trois questions ci-contre. 
+Conclusion (10 lignes maximum) 
+▪ Route retour ou MASQUERADE : votre choix et 
+pourquoi ? 
+▪ Qui peut atteindre quoi, et quelle limite subsiste ? 
+▪ Split ou full tunnel : votre recommandation. 
+Dépôt 1 – Fiche de preuves du TP4 
+1. Tableaux et fiches remplis (niveaux 0 à 4), avec 
+captures. 
+2. Fiche d’expérience du full tunnel. 
+3. Deux fiches de panne (P1 et P2). 
+4. Preuves E1 à E5. 
+5. Script check_vpn_lan.sh et ses sorties (sain, puis en 
+panne). 
+6. Conclusion. 
+Format : un seul PDF, TP4_NOM_Prenom.pdf. 
+Délai : fin de séance, au plus tard sous 24 h. 
+E1 et E2 sont aussi vérifiées oralement pendant la séance. 
+22 
+
+===== PAGE 23 =====
+VPN --- EMNA FEKIH 
+Barème d’évaluation /TP 
+Critère 
+Points 
+Évalué sur 
+Préparation et compréhension de la 
+situation 
+2 pts 
+Niveau 0, prédictions écrites (0.3 et 3.3) 
+Manipulation technique 
+6 pts 
+Niveaux 1 à 3 : route, forwarding, NAT, FORWARD, 
+full tunnel 
+Observation et analyse 
+4 pts 
+Tableaux de captures, fiches d’expérience, 
+questions 
+Mission / problème à résoudre 
+4 pts 
+Niveau 4 (deux pannes) et niveau 5 (E1 à E5) 
+Rapport / conclusion 
+2 pts 
+Dépôt 1 : clarté des preuves, conclusion 
+Autonomie et rigueur 
+2 pts 
+Sauvegardes .bak, retour à l’état initial, méthode 
+Total 
+20 pts 
+23 
+
+===== PAGE 24 =====
+VPN --- EMNA FEKIH 
+Aide-mémoire des commandes 
+☞ Manipulations 
+Besoin 
+Commande 
+Lire le forwarding 
+sysctl net.ipv4.ip_forward 
+Activer le forwarding (immédiat) 
+sudo sysctl -w net.ipv4.ip_forward=1 
+Activer le forwarding (durable) 
+/etc/sysctl.d/99-vpn-forward.conf  puis  sudo sysctl --
+system 
+Route choisie pour une destination 
+ip route get 192.168.50.10 
+Ajouter / supprimer une route 
+sudo ip route add 10.8.0.0/24 via 192.168.50.1  |  sudo 
+ip route del 10.8.0.0/24 
+Pousser une route (server.conf) 
+push "route 192.168.50.0 255.255.255.0" 
+Full tunnel (server.conf) 
+push "redirect-gateway def1" 
+Règles FORWARD avec compteurs 
+sudo iptables -L FORWARD -n -v --line-numbers 
+Règles NAT avec compteurs 
+sudo iptables -t nat -L POSTROUTING -n -v 
+Supprimer une règle par numéro 
+sudo iptables -D FORWARD 2 
+Enregistrer les règles 
+sudo netfilter-persistent save 
+Capture ICMP sur une interface 
+sudo tcpdump -i enp0s9 -nn icmp 
+Test avec délai maximal 
+curl --max-time 3 http://192.168.50.10:8080/token_lan.txt 
+24 
+
+===== PAGE 25 =====
+VPN --- EMNA FEKIH 
+Objectifs du TP 5 : 
+À la fin de ce TP, l’étudiant sera capable de : 
+▪
+monter un tunnel WireGuard et expliquer le rôle 
+des clés publiques et de AllowedIPs ; 
+▪
+monter un tunnel IPsec (IKEv2, clé pré-
+partagée) et lire les associations de sécurité 
+(xfrm) ; 
+▪
+prouver par capture ce que chaque technologie 
+chiffre, et ce qu’elle laisse en clair ; 
+▪
+distinguer un VPN à interface virtuelle (tun0, 
+wg0) d’un VPN à politiques (IPsec) ; 
+▪
+mesurer surcharge, latence et débit sur la même 
+topologie, un VPN à la fois ; 
+▪
+diagnostiquer une panne à partir des journaux, des 
+compteurs et des captures ; 
+▪
+comparer OpenVPN, WireGuard et IPsec selon 
+des critères mesurés et argumentés ; 
+▪
+rédiger une recommandation justifiée pour trois 
+scénarios réels. 
+25 

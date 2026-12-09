@@ -1,0 +1,207 @@
+
+===== PAGE 1 =====
+TP2
+Discovery activity
+1. Difference between 192.168.100.0/24 and 10.8.0.0/24
+2. Which network carries the packets between the two machines?
+The transport network (VPN-WAN).
+3. Which network represents the VPN communications?
+10.8.0.0/24 .
+4. How can software create a logical network without a physical network card?
+5. Which Linux interface will we see after the tunnel is up?
+tun0 .
+Hypothesis
+After the VPN is up, we expect to see a tun0 interface, which is the virtual end of the tunnel. The VPN
+communications should use the 10.8.0.0/24 network, carried inside UDP port 1194 over the transport network.
+Reflection question: must 10.8.0.0/24 be created as a new VirtualBox network?
+No. It is not a VirtualBox network. OpenVPN creates it by software.
+PART 1
+192.168.100.0/24 is the transport network (VPN-WAN), the real network between the two VMs. In my lab it is
+192.168.56.0/24 .
+10.8.0.0/24 is the VPN network. OpenVPN creates it by software, inside the tunnel.
+The Linux kernel has a TUN module ( /dev/net/tun ).
+OpenVPN asks the kernel for a virtual interface ( tun0 ).
+OpenVPN reads and writes the packets that go through it.
+
+[images on page: 1]
+
+===== PAGE 2 =====
+
+[images on page: 3]
+
+===== PAGE 3 =====
+
+[images on page: 1]
+
+===== PAGE 4 =====
+Item
+VPN-SERVER
+VPN-CLIENT
+Machine name
+vpnserver
+osboxes
+VPN-WAN interface
+enp8s0
+enp7s0
+VPN-WAN address
+192.168.56.20/24
+192.168.56.30/24
+Route to 
+192.168.56.0/24
+192.168.56.0/24 dev enp8s0 
+proto kernel scope link src 
+192.168.56.20
+192.168.56.0/24 dev enp7s0 
+proto kernel scope link src 
+192.168.56.30 metric 101
+TUN interface 
+before connection
+none
+none
+OpenVPN installed?
+yes
+yes
+
+[images on page: 1]
+
+===== PAGE 5 =====
+PART 2
+1. How do you check the communication?
+With ping from the client to the server. It must answer with 0% packet loss.
+2. Which interface is used?
+enp7s0 on the client and enp8s0 on the server (the VPN-WAN cards). You can check it with ip route get
+192.168.56.20 .
+3. Which network is crossed?
+The transport network 192.168.56.0/24 (VPN-WAN).
+4. Which protocol is used for the test?
+ICMP (echo request and echo reply).
+5. Why is this test important before configuring the VPN?
+PART 3
+If the transport network does not work, the tunnel cannot start.
+The test shows whether a later problem comes from the network or from the OpenVPN config.
+
+[images on page: 5]
+
+===== PAGE 6 =====
+Why do we need OpenVPN on both ends?
+Why doesn’t tun0 exist yet?
+Why two different directories?
+Why must the server and client have two distinct identities?
+Why must server.key stay confidential?
+Each end must encrypt, decrypt and encapsulate the packets.
+Each end must take part in the TLS negotiation.
+One side listens (server) and the other side connects (client).
+/dev/net/tun is only the kernel device that allows creating TUN interfaces.
+tun0 is created only when OpenVPN starts.
+The systemd unit openvpn-server@NAME reads /etc/openvpn/server/NAME.conf .
+The unit openvpn-client@NAME reads /etc/openvpn/client/NAME.conf .
+This keeps the server and client configs separate
+Each side has to prove who it is to the other.
+If both used the same certificate, one could pretend to be the other.
+The server couldn’t tell which client is connecting.
+If one key leaks, only that identity is compromised.
+server.key is the proof that the server is the real server.
+Anyone who has it can impersonate the server (a fake VPN server).
+The .crt is public and safe to share. The .key is private and never leaves the machine.
+
+[images on page: 2]
+
+===== PAGE 7 =====
+Why use the peer’s certificate fingerprint and not our own?
+The fingerprint is how we recognize the other side.
+Each side stores the fingerprint of the other side’s certificate, and refuses any certificate that doesn’t match.
+Our own fingerprint tells us nothing, we already trust ourselves.
+If an attacker presents a fake certificate, its fingerprint is different, so the connection is rejected.
+
+[images on page: 7]
+
+===== PAGE 8 =====
+Directive
+Role
+dev tun
+Creates a virtual routed interface (tun0)
+proto udp
+Uses UDP to carry the tunnel
+port 1194
+Port where the server listens
+server 10.8.0.0 ...
+Defines the VPN network and gives IPs to clients
+topology subnet
+All VPN members share one subnet (/24)
+tls-server
+This side acts as the TLS server
+cert
+The server’s own certificate
+key
+The server’s private key
+peer-fingerprint
+Only accepts the peer whose certificate matches this fingerprint
+persist-tun
+Keeps tun0 up when the service restarts
+Which directive creates the 10.8.0.0/24 network?
+server 10.8.0.0 255.255.255.0 . It defines the network, gives the server 10.8.0.1, and hands out the next
+addresses to clients.
+
+[images on page: 2]
+
+===== PAGE 9 =====
+
+[images on page: 4]
+
+===== PAGE 10 =====
+Which new interface appears, and which address does it get?
+1. Which interface is tied to 10.8.0.0/24?
+tun0 .
+2. Why isn’t the route visible before the VPN is up?
+3. Who added this route?
+Why is the WAN traffic different from the ping addresses?
+tun0 appears on both machines.
+Server: 10.8.0.1/24 . Client: 10.8.0.2/24 .
+tun0 does not exist before OpenVPN starts.
+A route needs an interface to point to.
+So the 10.8.0.0/24 route cannot exist yet.
+OpenVPN, when it created tun0 and set its IP.
+The route line says proto kernel , because the kernel adds the connected-subnet route automatically once
+tun0 gets 10.8.0.x/24 .
+Transport network (192.168.56.0/24): the real network between the two VMs. Only this one is visible on the
+wire.
+VPN network (10.8.0.0/24): the logical network inside the tunnel. The ping uses these addresses.
+TUN interface: tun0 is where the ping packet 10.8.0.2 → 10.8.0.1 enters. OpenVPN reads it from there.
+
+[images on page: 3]
+
+===== PAGE 11 =====
+Encapsulation: OpenVPN puts the whole packet inside an encrypted UDP packet 192.168.56.30 →
+192.168.56.20 , port 1194.
+Tunnel: on the wire you only see the outer packet. The inner ICMP and the 10.8.0.x addresses are hidden,
+because they are encrypted.
+
+[images on page: 4]
+
+===== PAGE 12 =====
+Why test with the foreground command before systemd?
+Errors show directly in the terminal.
+With systemd you have to read the logs to find them.
+If it works in the foreground, the config is correct, so any later problem comes from systemd, not from the
+config.
+
+[images on page: 3]
+
+===== PAGE 13 =====
+
+[images on page: 5]
+
+===== PAGE 14 =====
+
+[images on page: 3]
+
+===== PAGE 15 =====
+Modern OpenVPN systemd units
+Mohamed Wala Chebil
+OpenVPN has two systemd unit templates: openvpn-server@.service and openvpn-client@.service .
+The text after the @ is the name of the config file, without .conf .
+openvpn-server@server reads /etc/openvpn/server/server.conf .
+openvpn-client@client reads /etc/openvpn/client/client.conf .
+The old unit openvpn@name read /etc/openvpn/name.conf . It didn’t separate the roles.
+
+[images on page: 1]

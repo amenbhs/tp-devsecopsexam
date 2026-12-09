@@ -1,0 +1,691 @@
+
+===== PAGE 1 =====
+VPN - TP5 - EPI Sousse
+Page 1
+EPI Sousse - Semestre 1 2026/2027
+Parcours Cybersécurité - Niveau 5A
+Virtual Private Network (VPN)
+Rapport du TP n°5 : WireGuard, IPsec et comparaison
+Étudiant
+amen (NOM Prénom à compléter)
+Enseignante
+Emna Fekih
+Date des manipulations
+28 novembre 2026
+Machines
+VPN-SERVER (cybersec@vpnserver) et VPN-CLIENT
+(osboxes@osboxes)
+Réseau de transport
+VPN-WAN 192.168.100.0/24 (enp0s8)
+Jetons individualisés
+amen_CLAIR, amen_WG, amen_IPSEC
+Les clés privées et la clé pre-partagée (PSK) sont masquées par *** dans ce rapport. Les valeurs marquées "à
+compléter" correspondent a des mesures non encore réalisées au moment de la rédaction.
+
+===== PAGE 2 =====
+VPN - TP5 - EPI Sousse
+Page 2
+1. Préparation et mesures de référence (Partie 0)
+Manipulations réalisées
+Installation de wireguard-tools, strongswan, iperf3 et tshark sur les deux VM. OpenVPN arrêté (systemctl
+stop openvpn-server@server et openvpn-client@client). Service HTTP en clair sur
+192.168.100.10:8081 avec les trois jetons.
+cybersec@vpnserver:/var/www/tp5$ cat token_*.txt
+CLAIR_TOKEN=amen_CLAIR
+WG_TOKEN=amen_WG
+IPSEC_TOKEN=amen_IPSEC
+Serving HTTP on 192.168.100.10 port 8081 ...
+192.168.100.20 - - [28/Nov/2026 13:32:38] "GET /token_clair.txt HTTP/1.1" 200 -
+Figure 1 - Partie 0 : arrêt d'OpenVPN (tun0 encore listée avant l'arrêt), création des jetons et serveur HTTP ; journal HTTP et
+débit iperf3 de référence (971 / 968 Mbit/s) (1/2)
+
+===== PAGE 3 =====
+VPN - TP5 - EPI Sousse
+Page 3
+Figure 2 - Partie 0 : arrêt d'OpenVPN (tun0 encore listée avant l'arrêt), création des jetons et serveur HTTP ; journal HTTP et
+débit iperf3 de référence (971 / 968 Mbit/s) (2/2)
+Capture de référence ref.pcap (sans VPN)
+# serveur
+sudo tcpdump -i enp0s8 -nn -s 0 -w /tmp/ref.pcap 'tcp port 8081 or icmp'
+18 packets captured / 0 packets dropped by kernel
+strings /tmp/ref.pcap | grep -c CLAIR_TOKEN          -> 1
+tshark -r /tmp/ref.pcap -Y icmp -T fields -e frame.len -> 98 98 98 98 98 98
+# client
+curl -s http://192.168.100.10:8081/token_clair.txt    -> CLAIR_TOKEN=amen_CLAIR
+ping -c 20 192.168.100.10 | tail -1
+rtt min/avg/max/mdev = 0.653/1.223/1.953/0.293 ms
+iperf3 -c 192.168.100.10 -t 10
+[ 5] 0.00-10.00 sec 1.13 GBytes 971 Mbits/sec 1314 sender
+[ 5] 0.00-10.01 sec 1.13 GBytes 968 Mbits/sec      receiver
+
+===== PAGE 4 =====
+VPN - TP5 - EPI Sousse
+Page 4
+Figure 3 - Capture de référence ref.pcap : strings (1 occurrence), tshark (paquets ICMP de 98 octets), curl en clair, ping (1,223
+ms)
+Mesure sans VPN
+Valeur
+Occurrences de CLAIR_TOKEN
+1 (le jeton circule en clair)
+Taille d'un paquet ICMP
+98 octets (14 Ethernet + 20 IP + 8 ICMP + 56 données)
+Latence moyenne
+1,223 ms
+Débit iperf3
+971 Mbit/s (sender) / 968 Mbit/s (receiver)
+Questions 1 a 3
+Q1. Pourquoi arrête-t-on OpenVPN avant de commencer ?
+Pour qu'un seul VPN agisse à la fois. OpenVPN (tun0, UDP 1194) laisserait des paquets supplémentaires sur
+enp0s8, fausserait les captures (filtres, comptes de paquets) et les mesures de latence et de débit, et pourrait
+creer des conflits de routes.
+Q2. Port ou protocole de transport attendu pour chaque technologie ?
+OpenVPN : UDP 1194. WireGuard : UDP 51820. IPsec : IKE sur UDP 500 (puis UDP 4500 en cas de NAT-T) et
+ESP, protocole IP numéro 50. Ces hypothèses sont vérifiées plus loin : WireGuard (UDP 51820) en A.6, IKE sur
+UDP 4500 et ESP en B.6 (les journaux montrent des échanges IKE sur 192.168.100.20[4500] vers
+192.168.100.10[4500]).
+Q3. Prédiction écrite : taille du ping avec WireGuard et IPsec
+A recopier depuis vos notes écrites avant les mesures. Valeurs réellement mesurées : WireGuard = 170 octets,
+IPsec tunnel = 154 octets (IPsec transport = 134). La différence s'explique par la surcharge de chaque protocole
+(voir partie 4).
+
+===== PAGE 5 =====
+VPN - TP5 - EPI Sousse
+Page 5
+2. WireGuard (Partie A)
+A.1 - Hypothèses (questions 4 a 6)
+Q4. Quelle interface Linux apparaît, et quel réseau porte-t-elle ?
+Une interface virtuelle wg0, qui porte le réseau 10.9.0.0/24 (10.9.0.1 côté serveur, 10.9.0.2 côté client).
+Q5. WireGuard utilise-t-il des certificats ? Qu'échange-t-on ?
+Non. Chaque pair possède une paire de clés Curve25519 ; on échange uniquement les clés publiques (44
+caractères). Contrairement aux empreintes de certificats du TP2 (OpenVPN, PKI avec autorité de certification),
+il n'y a ni autorité ni chaîne de confiance : la confiance repose sur la liste des clés publiques déclarées dans
+chaque [Peer].
+Q6. Que trouve-t-on dans les journaux ?
+Tres peu de choses : WireGuard est silencieux par conception. Le noyau ne journalise pas les handshakes par
+défaut ; l'état se lit avec wg show (latest handshake, compteurs transfer) et wg-quick affiche seulement les
+commandes ip exécutées.
+A.2 - Clés
+Clé
+VPN-SERVER
+VPN-CLIENT
+Clé publique
+KESW1VJ19GtrNCX7xlpSQPdETiV8H0zC
+UTsQdDS8qE0=
+2fdU0p11nsDKcIdWh8L3hmqYj+Jnh5ZTOe
+hgw53DSXc=
+Clé privée
+*** (jamais copiee)
+*** (jamais copiee)
+Figure 4 - Génération des paires de clés sur VPN-SERVER et VPN-CLIENT (seules les clés publiques sont échangées)
+
+===== PAGE 6 =====
+VPN - TP5 - EPI Sousse
+Page 6
+A.3 / A.4 - Configuration et démarrage
+# VPN-SERVER /etc/wireguard/wg0.conf           # VPN-CLIENT /etc/wireguard/wg0.conf
+[Interface]                                    [Interface]
+Address = 10.9.0.1/24                          Address = 10.9.0.2/24
+ListenPort = 51820                             PrivateKey = ***
+PrivateKey = ***                               [Peer]
+[Peer]                                         PublicKey = KESW1VJ19Gtr...DS8qE0=
+PublicKey = 2fdU0p11nsDK...53DSXc=             Endpoint = 192.168.100.10:51820
+AllowedIPs = 10.9.0.2/32                       AllowedIPs = 10.9.0.1/32
+Q7. Pourquoi /32 et non /24 à ce stade ?
+AllowedIPs ne doit contenir que l'adresse du pair dans le tunnel : un /32 désigne exactement un pair, ce qui
+limite le routage et le filtrage a cette seule adresse (principe du moindre privilege). Un /24 accepterait et
+enverrait au pair tout un réseau, ce qui n'est pas nécessaire ici.
+Q8. Pourquoi le client possède-t-il un Endpoint et pas le serveur ?
+Le client initie la connexion, il doit donc connaître l'adresse et le port du serveur. Le serveur apprend l'adresse
+du client à la réception du premier paquet authentifie : sa sortie wg show affiche endpoint:
+192.168.100.20:42848 (port source éphémère du client).
+Contrôle du tunnel
+# serveur : sudo wg show
+interface: wg0   public key: KESW1VJ19GtrNCX7xlpSQPdETiV8H0zCUTsQdDS8qE0=   listening port: 51820
+peer: 2fdU0p11nsDKcIdWh8L3hmqYj+Jnh5ZTOehgw53DSXc=
+  endpoint: 192.168.100.20:42848   allowed ips: 10.9.0.2/32
+  latest handshake: 4 seconds ago   transfer: 532 B received, 476 B sent
+# client : sudo wg show
+peer: KESW1VJ19GtrNCX7xlpSQPdETiV8H0zCUTsQdDS8qE0=
+  endpoint: 192.168.100.10:51820   allowed ips: 10.9.0.1/32
+  latest handshake: 5 seconds ago   transfer: 476 B received, 532 B sent
+# ip route (les deux)
+10.9.0.0/24 dev wg0 proto kernel scope link src 10.9.0.x
+
+===== PAGE 7 =====
+VPN - TP5 - EPI Sousse
+Page 7
+Figure 5 - sudo wg show et ip route : handshake récent, compteurs symétriques, route 10.9.0.0/24 dev wg0
+A.5 - Service a travers le tunnel
+# client
+curl -s http://10.9.0.1:8081/token_wg.txt
+WG_TOKEN=amen_WG
+Q9. Quelle commande donne le dernier échange réussi ? Pourquoi aucune connexion avant le premier
+ping ?
+sudo wg show (champ latest handshake). WireGuard n'a pas de connexion permanente : le handshake n'est
+déclenché que lorsqu'un paquet doit être envoyé vers le pair, et il est renouvelé périodiquement. Sans trafic,
+rien ne circule.
+Q10. Quelle route wg-quick a-t-il ajoutée ?
+10.9.0.0/24 dev wg0 proto kernel scope link src 10.9.0.x. Elle provient de Address = 10.9.0.x/24 (route de
+réseau directement connecte) ; AllowedIPs ne cree pas de route supplémentaire ici car le pair est déjà dans ce
+réseau.
+A.6 - Capture sur le réseau de transport
+sudo tcpdump -i enp0s8 -nn -s 0 -w /tmp/wg.pcap 'udp port 51820'
+tshark -r /tmp/wg.pcap -Y wg -T fields -e frame.number -e ip.src -e ip.dst -e wg.type
+1   192.168.100.20  192.168.100.10  1
+2   192.168.100.10  192.168.100.20  2
+3   192.168.100.20  192.168.100.10  4
+4   192.168.100.10  192.168.100.20  4
+... (trames 5 a 14 : type 4, dans les deux sens)
+strings /tmp/wg.pcap | grep -c WG_TOKEN     -> 0
+# client : curl -s http://10.9.0.1:8081/token_wg.txt -> WG_TOKEN=amen_WG
+
+===== PAGE 8 =====
+VPN - TP5 - EPI Sousse
+Page 8
+Figure 6 - Capture wg.pcap : messages de type 1, 2 puis 4, 0 occurrence de WG_TOKEN ; curl renvoie WG_TOKEN=amen_WG
+dans le tunnel
+Observation
+Résultat
+Paquets UDP/51820
+14
+Types de message
+1 (initiation), 2 (réponse), puis 12 paquets de type 4 (données)
+Occurrences de WG_TOKEN
+0
+Paquets HTTP lisibles
+0
+Source et destination
+192.168.100.20 <-> 192.168.100.10
+Prédiction confirmée : UDP sur le port 51820, jeton non visible.
+Q11. Combien de messages précèdent le premier paquet de données ? A quoi servent-ils ?
+Deux : le type 1 (initiation du handshake) et le type 2 (réponse). Ils échangent des clés éphémères, authentifient
+les pairs avec leurs clés publiques et en dérivent les clés de session utilisées ensuite pour les messages de
+type 4.
+Q12. Comparaison avec OpenVPN : que voit un attaquant ? Deux informations encore visibles.
+Dans les deux cas le contenu est chiffré (jeton absent). Ici l'attaquant voit encore : (1) les adresses IP source et
+destination (192.168.100.20 et .10) et le port UDP 51820 ; (2) la taille et le rythme des paquets, ainsi que le type
+de message (handshake ou données). Il ne voit ni le contenu, ni les adresses internes 10.9.0.x. OpenVPN
+expose de la même façon IP et port UDP 1194.
+A.7 - Casser volontairement AllowedIPs
+
+===== PAGE 9 =====
+VPN - TP5 - EPI Sousse
+Page 9
+Rubrique
+Votre réponse
+Hypothèse (écrite avant le
+test)
+Le handshake réussira (il repose sur les clés) mais le ping échouera : la
+source 10.9.0.2 ne sera plus dans AllowedIPs du pair.
+Modification faite
+/etc/wireguard/wg0.conf du serveur : AllowedIPs = 10.9.0.2/32 -> AllowedIPs
+= 10.9.0.99/32, puis wg-quick down / up wg0.
+Observation
+Serveur : allowed ips 10.9.0.99/32, latest handshake 6 seconds ago, transfer
+328 B received, 184 B sent. Client : ping -c 3 10.9.0.1 -> 100 % de perte.
+tcpdump -i wg0 icmp : aucun paquet.
+Hypothèse confirmée ?
+Oui : tunnel établi (handshake recent) mais aucun paquet utile ne traverse.
+# serveur, test
+allowed ips: 10.9.0.99/32     latest handshake: 6 seconds ago     transfer: 328 B received, 184 B sent
+# client
+3 packets transmitted, 0 received, 100% packet loss
+# restauration
+sudo sed -i 's#^AllowedIPs = .*#AllowedIPs = 10.9.0.2/32#' /etc/wireguard/wg0.conf
+sudo grep AllowedIPs /etc/wireguard/wg0.conf      -> AllowedIPs = 10.9.0.2/32
+# client
+3 packets transmitted, 3 received, 0% packet loss   rtt min/avg/max/mdev = 1.239/1.999/3.425/1.008 ms
+latest handshake: 2 seconds ago   transfer: 476 B received, 532 B sent
+Figure 7 - A.7 : AllowedIPs=10.9.0.99/32, ping à 100 % de perte, capture sur wg0 sans ICMP, échec de la restauration par cp
+(.bak absent), puis restauration par sed et ping rétabli (1/4)
+
+===== PAGE 10 =====
+VPN - TP5 - EPI Sousse
+Page 10
+Figure 8 - A.7 : AllowedIPs=10.9.0.99/32, ping à 100 % de perte, capture sur wg0 sans ICMP, échec de la restauration par cp
+(.bak absent), puis restauration par sed et ping rétabli (2/4)
+
+===== PAGE 11 =====
+VPN - TP5 - EPI Sousse
+Page 11
+Figure 9 - A.7 : AllowedIPs=10.9.0.99/32, ping à 100 % de perte, capture sur wg0 sans ICMP, échec de la restauration par cp
+(.bak absent), puis restauration par sed et ping rétabli (3/4)
+
+===== PAGE 12 =====
+VPN - TP5 - EPI Sousse
+Page 12
+Figure 10 - A.7 : AllowedIPs=10.9.0.99/32, ping à 100 % de perte, capture sur wg0 sans ICMP, échec de la restauration par cp
+(.bak absent), puis restauration par sed et ping rétabli (4/4)
+Remarque de rigueur : la copie de sauvegarde wg0.conf.bak n'avait pas été créée (erreur de collage de la
+commande cp), la restauration a donc été faite en réécrivant la ligne avec sed. Une sauvegarde wg0.conf.ok a
+ensuite été créée.
+Q13. Pourquoi la poignée de main réussit-elle alors que le ping échoue ?
+Le handshake est authentifie par les clés publiques et ne depend pas d'AllowedIPs. Le pair est donc reconnu et
+les clés de session sont établies.
+Q14. A quel endroit le paquet est-il rejeté ? Que montre tcpdump sur wg0 ?
+Dans le noyau WireGuard, après déchiffrement : la source 10.9.0.2 n'appartient pas aux AllowedIPs du pair
+(10.9.0.99/32), le paquet est supprimé avant d'être remis à l'interface wg0. tcpdump sur wg0 n'affiche donc
+aucun paquet ICMP. Cote serveur, le compteur "sent" reste faible (184 B = handshake).
+Q15. Les deux rôles d'AllowedIPs ? Effet de 0.0.0.0/0 côté client ?
+AllowedIPs sert (1) de table de routage à l'émission : quelle destination part vers quel pair ; (2) de filtre à la
+réception : quelles adresses sources sont acceptées de ce pair. Avec 0.0.0.0/0 côté client, tout le trafic IPv4
+serait envoyé dans le tunnel : c'est l'équivalent du redirect-gateway def1 d'OpenVPN (full tunnel, TP4).
+
+===== PAGE 13 =====
+VPN - TP5 - EPI Sousse
+Page 13
+3. IPsec - IKEv2 avec clé pre-partagée (Partie B)
+B.1 / B.2 - Isolation et hypothèse
+sudo wg-quick down wg0        -> [#] ip link delete dev wg0 ; ip -br addr show wg0 : Device "wg0" does not exist
+systemctl list-units | grep -i strong
+strongswan-starter.service  loaded active running  strongSwan IPsec IKEv1/IKEv2 daemon using ipsec.conf
+Hypothèse B.2 à recopier de vos notes. Résultat observé : aucune nouvelle interface, route via enp0s8,
+protocole ESP (numéro 50), paquets ICMP non visibles.
+Q16. Différence entre IKE et ESP ?
+IKE négocie : il authentifie les pairs, échange les clés (Diffie-Hellman) et cree les associations de sécurité (UDP
+500, ou 4500 avec NAT-T). ESP transporte : il chiffré et authentifie les paquets de données avec les clés
+négociées.
+Q17. Ports ou protocoles utilisés ? Pourquoi ESP n'a-t-il pas de port ?
+UDP 500 et UDP 4500 pour IKE, protocole IP 50 pour ESP. ESP est un protocole de la couche réseau (comme
+TCP, UDP ou ICMP, il a son propre numéro de protocole dans l'en-tête IP) et ne s'appuie pas sur TCP/UDP : il
+n'a donc pas de numéro de port.
+Q18. Où se trouve la décision de chiffrer, par rapport a WireGuard ?
+Dans les politiques de sécurité (SPD / ip xfrm policy) du noyau, selon des sélecteurs (adresses, protocole), et
+non dans la table de routage classique. Avec WireGuard, la décision passe par AllowedIPs, qui joue le role de
+table de routage de l'interface wg0.
+B.3 / B.4 - Configuration
+# /etc/ipsec.secrets (les deux VM)
+192.168.100.10 192.168.100.20 : PSK "***"
+# VPN-SERVER /etc/ipsec.conf                  # VPN-CLIENT /etc/ipsec.conf
+conn tp5                                       conn tp5
+    keyexchange=ikev2                              keyexchange=ikev2
+    authby=secret                                  authby=secret
+    type=tunnel                                    type=tunnel
+    left=192.168.100.10                            left=192.168.100.20
+    leftsubnet=192.168.100.10/32                   leftsubnet=192.168.100.20/32
+    right=192.168.100.20                           right=192.168.100.10
+    rightsubnet=192.168.100.20/32                  rightsubnet=192.168.100.10/32
+    ike=aes256-sha256-modp2048!                    ike=aes256-sha256-modp2048!
+    esp=aes256gcm16!                               esp=aes256gcm16!
+    auto=add                                       auto=start
+Q19. Pourquoi left et right sont-ils inverses d'une machine à l'autre ?
+left désigne toujours la machine locale et right le pair distant. Chaque machine se décrit comme "left" : les
+valeurs sont donc permutées pour que les deux fichiers décrivent la même connexion vue de chaque cote.
+Q20. Effet de auto=add côté serveur et de auto=start côté client ?
+auto=add charge la connexion et attend qu'un pair l'initie (role de répondeur, serveur). auto=start charge la
+connexion et l'établit immédiatement au démarrage du service (role d'initiateur, client). Conséquence observée :
+après un restart du client, le tunnel remonte seul et un ipsec up supplémentaire est refuse comme doublon.
+Établissement et contrôle
+# client
+IKE_SA tp5[2] established between 192.168.100.20[192.168.100.20]...192.168.100.10[192.168.100.10]
+selected proposal: ESP:AES_GCM_16_256/NO_EXT_SEQ
+CHILD_SA tp5{2} established with SPIs ccbdb95b_i c4dbaa02_o and TS 192.168.100.20/32 === 192.168.100.10/32
+connection 'tp5' established successfully
+ping -c 3 192.168.100.10 : 0% packet loss, rtt avg 2.718 ms
+curl -s http://192.168.100.10:8081/token_ipsec.txt -> IPSEC_TOKEN=amen_IPSEC
+
+===== PAGE 14 =====
+VPN - TP5 - EPI Sousse
+Page 14
+Figure 11 - B.4 / B.6 : IKE_SA et CHILD_SA établies (client), ping et curl dans le tunnel ; capture ipsec.pcap (côté serveur,
+champs ESP)
+B.5 - Où est le tunnel ?
+# ip -br link (serveur) : lo, enp0s3, enp0s8, enp0s9  -> aucune interface virtuelle nouvelle
+# client : ip route get 192.168.100.10
+192.168.100.10 via 192.168.100.10 dev enp0s8 table 220 src 192.168.100.20
+# sudo ip xfrm state | grep -E "spi|mode"  (releves simultanes)
+serveur : proto esp spi 0xc342ae7d reqid 1 mode tunnel / proto esp spi 0xc5dbb567 reqid 1 mode tunnel
+client  : proto esp spi 0xc5dbb567 reqid 1 mode tunnel / proto esp spi 0xc342ae7d reqid 1 mode tunnel
+# xfrm state (extrait) : aead rfc4106(gcm(aes)) ... 128
+
+===== PAGE 15 =====
+VPN - TP5 - EPI Sousse
+Page 15
+Figure 12 - B.1/B.3/B.5 : wg0 supprimée, service strongswan-starter actif, saisie de la PSK (masquée), absence de nouvelle
+interface, route table 220, SA ESP en mode tunnel (clé masquée), SPI identiques en sens inverse (1/4)
+
+===== PAGE 16 =====
+VPN - TP5 - EPI Sousse
+Page 16
+Figure 13 - B.1/B.3/B.5 : wg0 supprimée, service strongswan-starter actif, saisie de la PSK (masquée), absence de nouvelle
+interface, route table 220, SA ESP en mode tunnel (clé masquée), SPI identiques en sens inverse (2/4)
+
+===== PAGE 17 =====
+VPN - TP5 - EPI Sousse
+Page 17
+Figure 14 - B.1/B.3/B.5 : wg0 supprimée, service strongswan-starter actif, saisie de la PSK (masquée), absence de nouvelle
+interface, route table 220, SA ESP en mode tunnel (clé masquée), SPI identiques en sens inverse (3/4)
+
+===== PAGE 18 =====
+VPN - TP5 - EPI Sousse
+Page 18
+Figure 15 - B.1/B.3/B.5 : wg0 supprimée, service strongswan-starter actif, saisie de la PSK (masquée), absence de nouvelle
+interface, route table 220, SA ESP en mode tunnel (clé masquée), SPI identiques en sens inverse (4/4)
+Question
+Réponse
+Interface virtuelle apparue ?
+Non
+Route vers 192.168.100.10 : via ?
+enp0s8, table 220 installée par strongSwan, src 192.168.100.20
+Nombre de SA (state) et sens
+2 SA ESP en mode tunnel (une par sens), chiffrement AES-GCM
+(rfc4106)
+SPI sortant / entrant
+Les mêmes SPI des deux côtés, en sens inverse : 0xc342ae7d et
+0xc5dbb567 (le sortant de l'un est l'entrant de l'autre)
+B.6 - Capture IKE puis ESP
+sudo tcpdump -i enp0s8 -nn -s 0 -w /tmp/ipsec.pcap 'udp port 500 or udp port 4500 or esp'
+24 packets captured / 0 packets dropped by kernel
+tshark -r /tmp/ipsec.pcap -Y esp -T fields -e esp.spi -e esp.sequence
+0xc4dbaa02 1 / 0xccbdb95b 1 / 0xc4dbaa02 2 / 0xccbdb95b 2 ... 9 sequences par SPI
+tshark -r /tmp/ipsec.pcap -Y esp | wc -l     -> 18
+strings /tmp/ipsec.pcap | grep -c IPSEC_TOKEN -> 0
+Le champ isakmp.exchtype (et ikev2.exchtype) est refuse par la version de tshark installée ("Some fields aren't
+valid"). Les types d'échange IKE_SA_INIT (34) et IKE_AUTH (35) sont documentés ici via le journal de
+strongSwan (IKE_AUTH request / response). Si besoin : tshark -r /tmp/ipsec.pcap -Y ikev2 pour lire la colonne
+Info.
+
+===== PAGE 19 =====
+VPN - TP5 - EPI Sousse
+Page 19
+Figure 16 - B.6 / B.7 : 18 paquets ESP, 0 occurrence de IPSEC_TOKEN ; journal strongSwan : AUTHENTICATION_FAILED
+après modification de la PSK
+Observation
+Résultat
+Messages IKE (types 34, 35)
+24 paquets au total dont 18 ESP, soit 6 paquets IKE (négociation
+sur UDP 4500)
+Paquets ESP
+18 (2 SPI : 0xc4dbaa02 et 0xccbdb95b, sequences 1 a 9)
+Occurrences de IPSEC_TOKEN
+0
+Paquets ICMP visibles
+0
+Ports vus en ESP
+Aucun (ESP n'a pas de port)
+Q21. Votre hypothèse B.2 était-elle exacte ?
+Oui pour l'essentiel : aucune interface virtuelle, route par enp0s8 (table 220), protocole ESP (numéro 50) sur
+enp0s8, aucun paquet ICMP lisible. A corriger dans votre hypothèse si vous aviez écrit autre chose (par
+exemple une nouvelle interface).
+Q22. Que voit encore un attaquant autour des paquets ESP ? Comparaison avec WireGuard.
+Les adresses IP source et destination, le numéro de protocole 50, les SPI, les numéros de sequence (croissants
+de 1 a 9 ici), ainsi que la taille et le rythme des paquets. WireGuard montre aussi IP, port UDP et tailles, mais
+pas de SPI ni de numéro de sequence en clair.
+Q23. Role de IKE_AUTH par rapport a IKE_SA_INIT ?
+IKE_SA_INIT négocie les algorithmes (aes256-sha256-modp2048) et réalise l'échange Diffie-Hellman : il cree
+un canal protégé. IKE_AUTH, protégé par ce canal, authentifie les pairs (ici par PSK) et cree la premiere
+CHILD_SA (ESP).
+
+===== PAGE 20 =====
+VPN - TP5 - EPI Sousse
+Page 20
+B.7 - Mini-panne : la PSK
+# client : une lettre de la PSK modifiee, puis
+sudo ipsec down tp5 ; sudo systemctl restart strongswan-starter ; sudo ipsec up tp5
+generating IKE_AUTH request 1 [ IDi N(INIT_CONTACT) IDr AUTH SA TSi TSr ... ]
+sending packet: from 192.168.100.20[4500] to 192.168.100.10[4500] (336 bytes)
+received packet: from 192.168.100.10[4500] to 192.168.100.20[4500] (80 bytes)
+parsed IKE_AUTH response 1 [ N(AUTH_FAILED) ]
+received AUTHENTICATION_FAILED notify error
+# restauration
+sudo cp /etc/ipsec.secrets.bak /etc/ipsec.secrets ; sudo systemctl restart strongswan-starter
+Q24. Quel message d'erreur ? Dans quelle couche de la grille ?
+AUTHENTICATION_FAILED (réponse N(AUTH_FAILED) du serveur à l'IKE_AUTH). Couche : service /
+authentification. Le transport fonctionne (paquets UDP 4500 échanges) et IKE_SA_INIT a réussi, sinon on
+n'atteindrait pas IKE_AUTH ; seul le secret partage differe.
+B.8 - Defi : mode transport
+# transport (ip xfrm state) : proto esp spi 0xc5fcdb36 mode transport / spi 0xca8ebe01 mode transport
+tshark -r /tmp/transport2.pcap -Y esp -T fields -e frame.len      -> 134 134
+# tunnel (ip xfrm state : mode tunnel)
+tshark -r /tmp/tunnel_esp.pcap -Y esp -T fields -e frame.len      -> 154 154
+Incident observé : "not establishing CHILD_SA tp5{2} due to existing duplicate {1}". Cause : auto=start côté
+client rétablit la connexion dès le restart ; un ipsec up supplémentaire est donc refuse comme doublon. Il faut
+attendre quelques secondes après un restart.
+Figure 17 - B.8 : première tentative transport (capture non écrasée, doublon de CHILD_SA), mode transport confirmé (134
+octets), retour au tunnel (154 octets) (1/5)
+
+===== PAGE 21 =====
+VPN - TP5 - EPI Sousse
+Page 21
+Figure 18 - B.8 : première tentative transport (capture non écrasée, doublon de CHILD_SA), mode transport confirmé (134
+octets), retour au tunnel (154 octets) (2/5)
+
+===== PAGE 22 =====
+VPN - TP5 - EPI Sousse
+Page 22
+Figure 19 - B.8 : première tentative transport (capture non écrasée, doublon de CHILD_SA), mode transport confirmé (134
+octets), retour au tunnel (154 octets) (3/5)
+
+===== PAGE 23 =====
+VPN - TP5 - EPI Sousse
+Page 23
+Figure 20 - B.8 : première tentative transport (capture non écrasée, doublon de CHILD_SA), mode transport confirmé (134
+octets), retour au tunnel (154 octets) (4/5)
+
+===== PAGE 24 =====
+VPN - TP5 - EPI Sousse
+Page 24
+Figure 21 - B.8 : première tentative transport (capture non écrasée, doublon de CHILD_SA), mode transport confirmé (134
+octets), retour au tunnel (154 octets) (5/5)
+Q25. Différence de taille avec le mode tunnel ? D'où vient-elle ?
+Transport : 134 octets ; tunnel : 154 octets ; écart de 20 octets. Elle correspond au nouvel en-tête IPv4 externe
+ajouté en mode tunnel (en transport, l'en-tête IP d'origine est conservé).
+Q26. Pourquoi le mode transport ne convient-il pas à l'accès à un réseau distant ?
+Il ne protégé que le trafic de bout en bout entre les deux machines, avec l'adresse IP d'origine visible et routée.
+Pour atteindre des hôtes derrière une passerelle, il faut encapsuler le paquet complet dans un nouveau paquet
+IP vers la passerelle : le mode tunnel.
+
+===== PAGE 25 =====
+VPN - TP5 - EPI Sousse
+Page 25
+4. Mesures comparatives (Partie C)
+Q27. Pourquoi faut-il un ping de chauffe avant la capture ?
+Au premier paquet, WireGuard doit réaliser son handshake, IPsec peut devoir négocier ou renouvelér ses SA,
+et ARP doit résoudre l'adresse. La capture de -c 2 paquets prendrait alors des messages de négociation (tailles
+différentes) au lieu de paquets de données. Le ping de chauffe établit le tunnel, de sorte que les 2 paquets
+captures soient des paquets de données.
+Critère
+OpenVPN
+WireGuard
+IPsec (IKEv2, PSK)
+Transport
+UDP 1194
+UDP 51820
+UDP 500/4500 + ESP
+(protocole 50)
+Interface vue par Linux
+tun0
+wg0
+aucune (politiques xfrm)
+Taille paquet sur enp0s8
+(octets)
+à compléter
+170
+154 (tunnel) ; 134
+(transport)
+Surcharge (octets, ref.
+98)
+à compléter
++72
++56 (tunnel) ; +36
+(transport)
+Latence moyenne (ms)
+à compléter
+2,362 (min 1,519 / max
+3,697)
+1,887 (min 1,111 / max
+3,076)
+Débit iperf3 (Mbit/s)
+à compléter
+mesure partielle : 13,6 à
+19,9 par intervalle
+(anormalement bas, à
+revérifier)
+à compléter
+Ce que voit un attaquant
+IP, UDP 1194,
+tailles
+IP, UDP 51820, types de
+message, tailles
+IP, ESP, SPI, numéros de
+sequence, tailles
+Authentification des pairs
+certificats (PKI du
+TP2)
+clés publiques Curve25519
+PSK (ici) ou certificats
+Lignes de configuration
+(par machine)
+à compléter
+environ 8 lignes dans
+wg0.conf
+environ 12 lignes dans
+ipsec.conf + 1 dans
+ipsec.secrets
+Outil de diagnostic
+principal
+journalctl, statut
+du service
+wg show
+ipsec statusall, ip xfrm
+Ports/protocoles a ouvrir
+UDP 1194
+UDP 51820
+UDP 500, UDP 4500, ESP
+50
+Sorties de mesure
+# Sans VPN (reference)   98 octets   1,223 ms   971/968 Mbit/s
+# IPsec tunnel           tshark frame.len = 154 154       ping -c 20 : rtt min/avg/max/mdev = 1.111/1.887/3.076/0.530
+# WireGuard              tshark frame.len = 170 170       ping -c 20 : rtt min/avg/max/mdev = 1.519/2.362/3.697/0.505
+# iperf3 WireGuard (extrait) 13.6 / 16.8 / 15.7 / 16.7 / 17.9 / 19.9 Mbits/sec (intervalles 1 a 6 s)
+
+===== PAGE 26 =====
+VPN - TP5 - EPI Sousse
+Page 26
+Figure 22 - Partie C : mesures WireGuard (170 octets, ping moyen 2,362 ms, iperf3 partiel) (1/2)
+
+===== PAGE 27 =====
+VPN - TP5 - EPI Sousse
+Page 27
+Figure 23 - Partie C : mesures WireGuard (170 octets, ping moyen 2,362 ms, iperf3 partiel) (2/2)
+Analyse de la taille du paquet WireGuard (170 octets)
+Element
+Octets
+Ethernet
+14
+IP externe
+20
+UDP
+8
+En-tête WireGuard (type, receveur, compteur)
+16
+Paquet interne (IP 20 + ICMP 8 + données 56)
+84
+Remplissage à un multiple de 16
+12
+Tag Poly1305
+16
+Total
+170
+Pour un petit paquet, WireGuard (+72) est donc plus lourd qu'IPsec tunnel (+56) à cause de l'en-tête UDP et du
+remplissage. Cette valeur contredit une estimation initiale d'environ 150 octets (Q3) : la prédiction écrite doit être
+corrigée dans cette analyse.
+Le débit WireGuard relevé (13 a 20 Mbit/s) est très inférieur à la référence (968 Mbit/s). Les débits mesures
+dans VirtualBox sont indicatifs ; avant de conclure, vérifier le MTU (wg0 = 1420), la charge CPU (top) et refaire
+le test (iperf3 -R). Les mesures OpenVPN et le débit IPsec restent à effectuer.
+
+===== PAGE 28 =====
+VPN - TP5 - EPI Sousse
+Page 28
+5. Note de recommandation (Partie D)
+Section à rédiger après avoir complété les mesures OpenVPN et le débit IPsec. Éléments factuels déjà
+disponibles ci-dessous.
+Scénario
+Technologie
+suggérée
+Justifications observées
+Risque résiduel
+S1 : 50
+télétravailleurs,
+ordinateurs et
+smartphones, box et
+Wi-Fi varies
+OpenVPN ou
+WireGuard (a
+trancher après
+vos mesures)
+Un seul port UDP a ouvrir (1194 ou
+51820) ; WireGuard : 8 lignes de
+config et tunnel silencieux ; IPsec
+demande UDP 500/4500 + ESP 50.
+Gestion de 50 identités
+: PKI/révocation
+(OpenVPN) ou liste de
+clés publiques a
+maintenir (WireGuard).
+S2 : liaison
+permanente
+siège-succursale via
+deux routeurs
+IPsec
+Tunnel entre réseaux (mode tunnel),
+pris en charge nativement par les
+routeurs ; ESP AES-GCM : +56
+octets, latence 1,887 ms mesurée.
+Configuration plus
+lourde (ipsec.conf) ;
+PSK partagée a
+protéger.
+S3 : un
+administrateur vers
+un seul serveur
+depuis son domicile
+WireGuard
+Config minimale (une paire de clés) ;
+AllowedIPs = /32 limite l'accès à un
+seul hote ; tunnel établi en 2
+messages de handshake.
+Pas de révocation
+centralisée ; clé privée
+du poste a protéger.
+Q28. L'authentification par échange manuel de clés ou d'empreintes suffit-elle pour 50 utilisateurs ?
+Non : elle ne passe pas à l'échelle. Il faut ajoutér : pour OpenVPN, une autorité de certification, des certificats
+par utilisateur et une liste de révocation (CRL/OCSP) ; pour WireGuard, un outil de gestion des clés publiques
+(provisionnement, rotation, retrait des pairs) car il n'a pas de révocation native ; pour IPsec, des certificats
+(IKEv2 avec PKI) ou EAP et un annuaire d'identités à la place d'une PSK unique partagée.
+Q29. Pourquoi "le plus rapide" ne peut-il pas être le seul critère ?
+Les mesures montrent des écarts faibles sur ce banc (latence 1,2 a 2,4 ms) et un débit peu fiable dans
+VirtualBox. Le choix depend aussi de la sécurité, de la gestion des identités et de la révocation, de la
+compatibilité (smartphones, routeurs), des ports a ouvrir, de la maintenance et de l'observabilité (diagnostic).
+Q30. Quelle limite commune a tous les VPN avez-vous observée sur enp0s8 ?
+Les métadonnées restent visibles : adresses IP source et destination, ports (UDP 51820, 4500) ou protocole
+(ESP), tailles et rythme des paquets, ainsi que les messages de handshake. Seul le contenu est protégé.
+
+===== PAGE 29 =====
+VPN - TP5 - EPI Sousse
+Page 29
+6. État final et fichiers a déposer
+Element
+État
+wg0.conf (clés privées masquées)
+à joindre, PrivateKey = ***
+ipsec.conf et ipsec.secrets (PSK masquée)
+à joindre, PSK = ***
+ref.pcap, wg.pcap, ipsec.pcap
+à joindre
+Mesures OpenVPN (taille, latence, débit)
+à effectuer
+Débit IPsec iperf3
+à effectuer
+Note de recommandation (une page)
+à finaliser
+Archive attendue : TP5_NOM_Prénom.zip contenant rapport.pdf, wg0.conf, ipsec.conf, ref.pcap, wg.pcap,
+ipsec.pcap et les tableaux remplis. Ne jamais déposer de clé privée ni de PSK (les remplacer par ***).
+
+===== PAGE 30 =====
+VPN - TP5 - EPI Sousse
+Page 30
+7. Annexe : capture du TP4 (hors périmètre TP5)
+Capture transmise en début de séance : panne P2 du TP4 (règle MASQUERADE retirée puis rétablie, curl vers
+192.168.50.10 en timeout). Elle est jointe à titre de trace.
+Figure 24 - TP4, niveau 4, panne P2 : compteur du MASQUERADE à 0 après rétablissement, timeouts du curl avant correction

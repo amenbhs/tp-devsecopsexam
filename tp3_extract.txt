@@ -1,0 +1,560 @@
+
+===== PAGE 1 =====
+TP3
+M0.1
+Verification
+VPN-SERVER
+VPN-CLIENT
+Service status (expected: active )
+active
+active
+tun0 address
+10.8.0.1
+10.8.0.2
+Route to 10.8.0.0/24 (via which interface?)
+dev tun0
+dev tun0
+Ping to the other end of the tunnel (packet loss %)
+0%
+0%
+
+[images on page: 4]
+
+===== PAGE 2 =====
+M0.2
+M0.3
+Sur enp8s0, je m’attends à voir des paquets de protocole UDP entre 192.168.56.30 et 192.168.56.20, sur le port
+1194. Je m’attends à ne pas voir des paquets ICMP à destination de 10.8.0.1.
+M1.4
+Q7: Which transport protocol and port? On which address does the server listen?
+UDP, port 1194. The server listens on 0.0.0.0, which means all its interfaces.
+Q8: What is the client’s local port? Is it the same as 1194? Why?
+The client’s local port is 42602. It is not 1194. The client uses nobind , so the system picks a random free port.
+Only the server needs a fixed port.
+M1.5
+1. Difference between start and enable:
+start runs the service now. enable makes it start at every boot.
+2. Why tun0 is absent when the service is stopped:
+OpenVPN creates tun0 when it starts and removes it when it stops. No service, no tun0.
+3. Which network carries the packets, which one users see:
+The transport network (192.168.56.0/24) carries the real packets. VPN users see the logical network
+10.8.0.0/24.
+
+[images on page: 3]
+
+===== PAGE 3 =====
+Directive
+Machine
+Role (my words)
+If missing or wrong
+dev tun
+Both
+Creates the virtual interface 
+tun0 that carries IP packets
+No tun0, no tunnel. If 
+one side uses tap, they 
+don’t match
+proto udp / port 
+1194
+Both
+Tunnel uses UDP on port 1194
+Client and server can’t 
+connect, it times out
+server 10.8.0.0 
+255.255.255.0
+Server
+Sets the VPN network. Server 
+takes 10.8.0.1, clients get the 
+next IPs
+No VPN network, clients 
+get no address
+topology subnet
+Server
+Each client gets one normal IP 
+in the /24
+Old net30 mode, odd 
+addressing
+peer-fingerprint
+Both
+Checks the other side’s 
+certificate by its fingerprint. 
+Each side stores the other’s
+Certificate refused, TLS 
+fails, no tunnel
+data-ciphers AES-
+256-GCM
+Both
+Encryption algorithm for the data
+No common cipher, no 
+tunnel
+keepalive 10 60
+Server
+Ping every 10 s, peer is dead 
+after 60 s of silence
+Dead clients are noticed 
+late, idle tunnel may drop
+persist-key / 
+persist-tun
+Both
+Keep keys and tun0 when 
+OpenVPN restarts internally
+Key and tun0 are 
+reloaded each time, 
+short cuts
+remote 
+192.168.56.20 1194
+Client
+Address and port of the server 
+to call
+Client calls the wrong 
+place, no tunnel
+nobind
+Client
+Client uses a random local port, 
+not 1194
+Client tries to bind port 
+1194 and may fail if it is 
+taken
+
+[images on page: 1]
+
+===== PAGE 4 =====
+M1.6
+
+[images on page: 2]
+
+===== PAGE 5 =====
+Event
+Copied line
+The tunnel is 
+operational
+oct. 28 13:24:45 vpnserver openvpn[859]: Initialization 
+Sequence Completed
+The peer 
+certificate was 
+accepted
+oct. 28 13:24:51 vpnserver openvpn[859]: 192.168.56.30:42602 
+TLS: tls_multi_process: initial untrusted session promoted to 
+trusted
+
+[images on page: 3]
+
+===== PAGE 6 =====
+Event
+Copied line
+Data encryption 
+has been selected
+oct. 28 13:24:52 vpnserver openvpn[859]: VPN-
+CLIENT/192.168.56.30:42602 Data Channel: cipher 'AES-256-GCM', 
+peer-id: 0
+The tun0 interface 
+is configured
+oct. 28 13:24:45 vpnserver openvpn[859]: net_addr_v4_add: 
+10.8.0.1/24 dev tun0
+Q9: Order of the six steps
+e, b, c, d, a, f
+Q10: When does “encapsulation” apply?
+It applies at steps c and d. OpenVPN takes the whole original packet and puts it inside a new one.
+M2.1
+Which address is shown?
+0.0.0.0:8080 . The server listens on all its interfaces, so it is reachable on 192.168.56.20 (clear) and on 10.8.0.1
+(tunnel).
+M2.2
+M2.3
+Inside: the ICMP packet (10.8.0.2 → 10.8.0.1), encrypted.
+Outside: a UDP packet (192.168.56.30 → 192.168.56.20, port 1194) that crosses enp8s0.
+
+[images on page: 4]
+
+===== PAGE 7 =====
+M2.4
+Question
+Observed result
+Number of visible HTTP 
+requests
+1 (a GET request and its 200 OK response, 2 HTTP packets 
+in total)
+Number of UDP/1194 packets
+32
+Occurrences of CLAIR_1111
+1
+Occurrences of TUNNEL_2222
+0
+Q2: Which token can an attacker on 192.168.56.0/24 read? Why not the other?
+He can read CLAIR_1111. That request went over the real network in clear HTTP, so the text is visible. The
+TUNNEL_2222 request went inside the tunnel. It was encrypted (AES-256-GCM) and sent as UDP/1194, so the
+attacker only sees unreadable data. Both requests were made at the same time to the same service. The only
+difference is the path.
+Q3: Which source and destination IPs do the TUNNEL_2222 packets show in the capture?
+192.168.56.30 → 192.168.56.20 (UDP port 1194). The real IPs of the VMs. The inner addresses (10.8.0.2 and
+10.8.0.1) are hidden inside the encrypted data.
+M2.5
+
+[images on page: 2]
+
+===== PAGE 8 =====
+What we observe
+Terminal A (enp8s0)
+Terminal B (tun0)
+Transport layer 
+protocol
+UDP
+None visible (the packet is 
+ICMP, which is IP directly)
+Source and 
+destination addresses
+192.168.56.30 → 192.168.56.20 
+(and back), port 1194
+10.8.0.2 → 10.8.0.1 (and back)
+ICMP packets visible?
+No
+Yes, echo request and echo 
+reply
+Packet length (bytes)
+108 (UDP payload)
+64 (ICMP data)
+Q4
+My prediction was correct. On enp8s0 I saw UDP between 192.168.56.30 and 192.168.56.20 on port 1194, and no
+ICMP packets to 10.8.0.1.
+Q5: Length difference and where it comes from
+108 - 84 = 24 bytes of overhead. It comes from:
+OpenVPN header (opcode and peer-id): 4 bytes
+packet counter: 4 bytes
+GCM authentication tag: 16 bytes
+
+[images on page: 2]
+
+===== PAGE 9 =====
+M2.6
+Confidentiality: On enp8s0, an attacker sees only UDP packets between 192.168.56.30 and 192.168.56.20 on port
+1194. The content is encrypted, so he cannot read the ping or the token.
+Integrity: AES-256-GCM adds an authentication tag to each packet. If one byte of a UDP/1194 packet is changed,
+the tag no longer matches, and the receiver drops the packet.
+Limit: An attacker still sees the real IPs of the client and server, the port 1194 (so he knows it is a VPN), the packet
+sizes, and the timing of the traffic. He also sees that the two machines are talking.
+Experiment A: UDP to TCP
+
+[images on page: 2]
+
+===== PAGE 10 =====
+Item
+Your answer
+Hypothesis
+The tunnel works over TCP, and the average latency is a bit higher. On 
+enp8s0, I see a TCP handshake on port 1194.
+Change made
+/etc/openvpn/server/server.conf and 
+/etc/openvpn/client/client.conf : line 2, proto udp → proto tcp
+Test command
+ss -tlnp \| grep 1194 , sudo tcpdump -i enp8s0 -nn 'tcp port 1194' -
+c 15 , ping -c 20 10.8.0.1
+Observation
+Server: LISTEN 0.0.0.0:1194 (TCP). Capture: SYN, SYN-ACK, ACK at the 
+start, then [P.] and [.] packets. Ping: rtt min/avg/max/mdev = 
+0.545/0.631/0.754/0.054 ms
+Hypothesis 
+confirmed?
+Partially. The tunnel works and the TCP handshake is there. The average 
+latency is only slightly higher (0.631 ms vs 0.611 ms), and the difference is 
+too small to matter.
+(a) Did the average latency change?
+Almost not. UDP: 0.611 ms. TCP: 0.631 ms. That is 0.02 ms more, which is within noise. The max is lower with TCP
+(0.754 vs 1.438 ms), but that is probably just a one-time spike in the first UDP run. On a calm local network, TCP
+costs very little. It would show more on a lossy network.
+(b) Risk of “TCP in TCP”?
+Two TCP layers both resend lost packets and both slow down when they see loss. When a packet is lost, the inner
+and outer TCP both react at the same time. This makes the connection slow and jerky. It is called “TCP meltdown”.
+(c) When is TCP still preferred?
+When a firewall blocks UDP. Some company or hotel networks only allow TCP, usually on port 443. TCP also gets
+through proxies.
+
+[images on page: 1]
+
+===== PAGE 11 =====
+Experiment B: Port 1194 to 443
+what happens if only the server is changed?
+The client can’t connect. The client keeps sending to port 1194, but nobody listens there anymore. The server’s
+system answers “port unreachable”, which shows as read UDPv4 [ECONNREFUSED]: Connection refused . After
+about 60 s, OpenVPN gives up and restarts: [VPN-SERVER] Inactivity timeout (--ping-restart), restarting .
+It loops like this forever.
+
+[images on page: 4]
+
+===== PAGE 12 =====
+Item
+answer
+Hypothesis
+If I change only the server, the client can no longer connect (connection 
+errors). If I change the client too, the tunnel comes back on port 443.
+Change made
+server.conf line 3: port 1194 → port 443 . client.conf line 3: remote 
+192.168.56.20 1194 → remote 192.168.56.20 443
+Test 
+command
+`ss -ulnp
+Observation
+Only the server changed: ping 100% lost, client log read UDPv4 
+[ECONNREFUSED]: Connection refused then [VPN-SERVER] Inactivity 
+timeout (--ping-restart), restarting . Client changed too: ping 0% loss, 
+UDP capture 192.168.56.30 ↔ 192.168.56.20 port 443.
+Hypothesis 
+confirmed?
+Yes, with a nuance. The client did not get a simple timeout: first “Connection 
+refused”, then the timeout. After the client was fixed, the tunnel came back 
+on 443.
+(a) What happens if only the server is changed? Which client log line shows it?
+The client keeps calling port 1194, where nobody listens. The line is read UDPv4 [ECONNREFUSED]: Connection
+refused (fd=3,code=111) , followed by [VPN-SERVER] Inactivity timeout (--ping-restart), restarting .
+(b) Why would a network admin choose port 443?
+Port 443 is the HTTPS port. Almost all firewalls allow it, so the VPN gets through where other ports are blocked. It
+is even better with TCP, because HTTPS is TCP.
+(c) Does changing the port improve the tunnel’s security?
+No. The encryption, the certificates and the fingerprints stay the same. It only helps with firewalls and hides the
+tunnel from simple port scans or bots that only look at 1194. A scan or a packet analysis can still show that it is a
+VPN. Real security comes from the cipher and the authentication, not from the port number.
+
+[images on page: 2]
+
+===== PAGE 13 =====
+Experiment C: Cut and reconnect (keepalive)
+
+[images on page: 4]
+
+===== PAGE 14 =====
+Event
+Time (server / client)
+Duration since 
+stop
+Server service stopped
+22:17:39
+0 s
+First alert on the client
+18:17:47 ( Connection 
+refused )
+8 s
+Client gives up ( Inactivity timeout )
+18:18:30
+51 s
+Server service restarted
+22:20:52
+193 s (3 min 13 s)
+Tunnel back ( Initialization Sequence 
+Completed )
+18:21:03
+204 s
+First successful ping
+18:21:15
+216 s (3 min 36 
+s)
+The server clock is 4 h ahead of the client clock, so only minutes and seconds are compared.
+Item
+answer
+Hypothesis
+With keepalive 10 60, the client detects the loss after about 60 s. The tunnel 
+comes back a few seconds after the server restarts. tun0 stays present 
+thanks to persist-tun.
+Change made
+No file change. Stop, then restart of the server service ( systemctl stop / 
+start openvpn-server@server ).
+Test 
+command
+journalctl -fu openvpn-client@client , ip -br addr show tun0 , ping -
+c 2 -W 2 10.8.0.1 , ping loop + date +%T
+Observation
+Stop 22:17:39. First client message 18:17:47 ( Connection refused ). 
+Inactivity timeout (--ping-restart) at 18:18:30 (51 s). Restart 22:20:52. 
+Initialization Sequence Completed at 18:21:03. First successful ping at 
+18:21:15. During the cut: tun0 present, ping 100% lost.
+Hypothesis 
+confirmed?
+Partially. The detection (about 51 to 60 s) and tun0 staying present are 
+confirmed. The return was not immediate: 23 s after the server restart, 
+
+[images on page: 1]
+
+===== PAGE 15 =====
+Item
+answer
+because the client was waiting for its next connection attempt.
+(a) Yes, tun0 still exists with 10.8.0.2/24. persist-tun keeps it alive, but the ping fails (100% loss).
+(c) The client may think the server is dead after a short loss and restart the tunnel for nothing. This gives useless
+disconnections and reconnections. More keepalive packets are also sent.
+Experiment C(b): keepalive 5 20
+
+[images on page: 4]
+
+===== PAGE 16 =====
+Event
+Time (server / client)
+Duration 
+since stop
+Server service stopped
+22:28:38
+0 s
+First alert on the client
+18:28:40 ( Connection refused )
+2 s
+Client gives up 
+( Inactivity timeout )
+18:28:55
+17 s
+Server service 
+restarted
+22:29:16
+38 s
+Tunnel back 
+( Initialization 
+Sequence Completed )
+18:29:26
+48 s
+First successful ping
+18:29:33
+55 s
+keepalive 10 60
+keepalive 
+5 20
+Client detects the loss 
+( Inactivity timeout )
+51 s
+17 s
+Tunnel back, after 
+server restart
+11 s
+10 s
+First ping, after server 
+restart
+23 s
+17 s
+Hypothesis
+With keepalive 5 20, the client detects the loss after 
+about 20 s instead of 51 s, and the tunnel comes 
+back faster after the server restarts.
+Change made
+server.conf line 12: keepalive 10 60 → 
+keepalive 5 20
+Test command
+journalctl -u openvpn-client@client (grep 
+Timers ), journalctl -fu openvpn-client@client , 
+ip -br addr show tun0 , ping -c 2 -W 2 10.8.0.1 , 
+ping loop + date +%T
+Observation
+The client receives Timers: ping 5, ping-restart 
+20 . Stop 22:28:38. Inactivity timeout at 18:28:55 
+(17 s). Restart 22:29:16. Initialization Sequence 
+Completed at 18:29:26. First successful ping at 
+18:29:33. tun0 present during the cut, ping 100% lost.
+Hypothesis confirmed?
+Partially. Detection is much faster (17 s vs 51 s). The 
+tunnel return is not faster (10 s vs 11 s after the 
+restart). It depends on the client’s reconnection 
+
+[images on page: 1]
+
+===== PAGE 17 =====
+Event
+Time (server / client)
+Duration 
+since stop
+attempts, which get further apart (2, 4, 8, 16 s), and 
+not on keepalive.
+(b): what changed?
+The detection time went from 51 s to 17 s. The server sends the new values to the client ( ping 5, ping-restart
+20 ), so the client declares the server dead faster. The reconnection time did not really change, because it
+depends on the client’s retry timing.
+Experiment D: MTU and fragmentation
+
+[images on page: 4]
+
+===== PAGE 18 =====
+Hypothèse
+La MTU de tun0 est 1500, donc le plus grand ping sans fragmentation est 
+-s 1472 . Avec tun-mtu 1400 , ce sera -s 1372 , et un ping de 1472 
+échouera.
+Modification 
+faite
+server.conf et client.conf : ajout de la ligne tun-mtu 1400 à la fin du 
+fichier (avant : aucune ligne tun-mtu, MTU par défaut 1500)
+Commande de 
+test
+ip link show tun0 , ping -M do -s 1472 -c 3 10.8.0.1 , ping -M do -
+s 1473 ... , ping -M do -s 1372 ... , ping -M do -s 1373 ...
+Observation
+Avant : mtu 1500 , 1472 réussit, 1473 échoue ( message too long, 
+mtu=1500 ). Après : mtu 1400 , 1372 réussit, 1373 et 1472 échouent 
+( message too long, mtu=1400 ).
+Hypothèse 
+confirmée ?
+Oui. La taille maximale du ping vaut la MTU de tun0 moins 28 octets.
+Questions
+(a) Relation between the MTU of tun0 and the maximum ping size?
+Max -s = MTU − 28. The 28 bytes are the IP header (20) and the ICMP header (8). With MTU 1500 the max is
+1472. With MTU 1400 the max is 1372.
+(b) Why should the tun0 MTU be lower than the physical interface MTU in an ideal case?
+OpenVPN adds its own header, a counter and an authentication tag to each packet, then UDP and IP headers. The
+encrypted packet is bigger than the original. If tun0 has the same MTU as enp8s0 (1500), a full-size packet
+becomes too big after encryption and gets fragmented on the real network. A smaller tun0 MTU leaves room for
+this overhead.
+(c) What would a user see if the MTU was badly set?
+Small packets work (ping, short pages), but big ones are lost or fragmented. Web pages load partly, downloads
+freeze, and SSH or HTTPS sessions hang after the start, usually when a large packet is sent.
+
+[images on page: 1]
+
+===== PAGE 19 =====
+Paramètre
+Valeur 
+d’origine
+Valeur 
+testée
+Effet observé
+Recommandé en 
+production ?
+proto
+udp
+tcp
+Tunnel OK, handshake 
+TCP visible. Latence 
+moyenne 0.631 ms contre 
+0.611 ms (presque 
+identique)
+Non par défaut (risque 
+TCP dans TCP). Oui 
+seulement si UDP est 
+bloqué
+port
+1194
+443
+Serveur seul changé : 
+Connection refused , 
+ping 100% perdu. Les 
+deux changés : tunnel OK 
+sur 443
+Oui si le réseau filtre les 
+autres ports. Cela 
+n’améliore pas la sécurité
+keepalive
+10 60
+5 20
+Détection de la perte : 51 
+s → 17 s. Retour du tunnel 
+presque pareil (11 s contre 
+10 s)
+Oui, avec prudence. 
+Utile pour détecter vite, 
+mais trop agressif sur un 
+réseau instable
+tun-mtu (si 
+expérience 
+D)
+défaut 
+(1500)
+1400
+Ping max 1472 → 1372, 
+message too long, 
+mtu=1400
+Oui si la liaison réelle a 
+une MTU réduite. Sinon 
+on garde le défaut
+Mohamed Wala Chebil
+
+[images on page: 0]
